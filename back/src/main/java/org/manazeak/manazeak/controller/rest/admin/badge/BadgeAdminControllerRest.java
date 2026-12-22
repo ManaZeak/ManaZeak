@@ -62,7 +62,7 @@ public class BadgeAdminControllerRest {
      * @return The status of the request.
      */
     @RestSecurity(PrivilegeEnum.ADMV)
-    @PostMapping("/bagde/delete/{badgeId}/")
+    @PostMapping("/badge/delete/{badgeId}/")
     public KommunicatorDto deleteBadge(@PathVariable @NotNull(message = "user.badge.error.empty_id") Long badgeId) {
         badgeService.deleteBadge(badgeId);
         return kommunicatorService.buildSuccessKom("admin.badge.success.delete.title",
