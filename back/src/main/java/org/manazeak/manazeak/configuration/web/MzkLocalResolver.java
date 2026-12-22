@@ -55,7 +55,7 @@ public class MzkLocalResolver extends SessionLocaleResolver {
         // Getting the name of the user.
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         // If there is no user connected, getting the information from the user agent.
-        if (auth instanceof AnonymousAuthenticationToken) {
+        if (auth == null || auth instanceof AnonymousAuthenticationToken) {
             return getLocalFromRequestHeader(request);
         }
         // Getting the username from the security context.
