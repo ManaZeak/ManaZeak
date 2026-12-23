@@ -9,8 +9,10 @@ import org.manazeak.manazeak.datacreation.security.user.MzkUserDataCreation;
 import org.manazeak.manazeak.datacreation.security.user.UserTestConstants;
 import org.manazeak.manazeak.datacreation.security.user.wish.UserWishDtoDataCreation;
 import org.manazeak.manazeak.datacreation.security.user.wish.WishDataCreation;
+import org.manazeak.manazeak.entity.dto.user.wish.WishesDisplayDto;
 import org.manazeak.manazeak.entity.security.MzkUser;
 import org.manazeak.manazeak.entity.security.Wish;
+import org.manazeak.manazeak.exception.MzkObjectNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -70,6 +72,42 @@ class WishServiceTest extends AbstractManaZeakTest {
         WishServiceVerifyHelper.checkStatusWishChanged(user, wishes);
     }
 
+    /**
+     * Test that changing the status of a non-existing wish throws an exception.
+     */
+    @Test
+    void testChangeWishStatusNotFound() {
+        try {
+            wishService.changeWishStatus(99999L, WishStatusEnum.OK);
+        } catch (MzkObjectNotFoundException e) {
+            return;
+        }
+        Assertions.fail("An MzkObjectNotFoundException should have been thrown.");
+    }
+
+    /**
+     * Test getting all wishes organized by status.
+     */
+    @Test
+    void testGetAllWishes() {
+        // Creating the default user.
+        MzkUser user = userDataCreation.createDefaultMzkUser();
+        // Creating a wish in the database.
+        Wish wish = wishDataCreation.createWishForUser(user);
+        // Changing the status to OK.
+        wishService.changeWishStatus(wish.getWishId(), WishStatusEnum.OK);
+        // Getting all wishes.
+        WishesDisplayDto displayDto = wishService.getAllWishes();
+        // Checking the result.
+        Assertions.assertNotNull(displayDto, "The display DTO shouldn't be null.");
+        Assertions.assertEquals(1, displayDto.getAcceptedWishes().size(),
+                "There should be one accepted wish.");
+        Assertions.assertEquals(0, displayDto.getRefusedWishes().size(),
+                "There should be no refused wishes.");
+        Assertions.assertEquals(0, displayDto.getTodoWishes().size(),
+                "There should be no todo wishes.");
+    }
+
     @Test
     @WithMockUser(username = UserTestConstants.USERNAME)
     void testDeleteWishForCurrentUser() {
@@ -84,6 +122,22 @@ class WishServiceTest extends AbstractManaZeakTest {
         if (wishDb.isPresent()) {
             Assertions.fail("The wish of the user shouldn't exist.");
         }
+    }
+
+    /**
+     * Test deleting a wish by ID (admin operation).
+     */
+    @Test
+    void testDeleteUserWish() {
+        // Creating the default user.
+        MzkUser user = userDataCreation.createDefaultMzkUser();
+        // Creating the wish for the user in the database.
+        Wish wish = wishDataCreation.createWishForUser(user);
+        // Deleting the wish by ID.
+        wishService.deleteUserWish(wish.getWishId());
+        // Checking if the wish has been deleted.
+        Optional<Wish> wishDb = wishDAO.findById(wish.getWishId());
+        Assertions.assertTrue(wishDb.isEmpty(), "The wish shouldn't exist.");
     }
 
     /**
