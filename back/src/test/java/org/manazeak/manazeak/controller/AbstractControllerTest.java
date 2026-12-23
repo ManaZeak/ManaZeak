@@ -3,6 +3,7 @@ package org.manazeak.manazeak.controller;
 import org.junit.jupiter.api.BeforeEach;
 import org.manazeak.manazeak.AbstractManaZeakTest;
 import org.manazeak.manazeak.configuration.security.MzkGrantedAuthority;
+import org.manazeak.manazeak.configuration.security.MzkUserDetail;
 import org.manazeak.manazeak.constant.security.PrivilegeEnum;
 import org.manazeak.manazeak.entity.security.MzkUser;
 import org.manazeak.manazeak.entity.security.Privilege;
@@ -36,6 +37,7 @@ public abstract class AbstractControllerTest extends AbstractManaZeakTest {
      * Sets up a security context for the given user with the specified privileges.
      * Authorities use the "SCOPE_" prefix to match what SecurityUtil expects
      * (production JWT authorities have this prefix).
+     * Uses MzkUserDetail as the principal to support @AuthenticationPrincipal.
      *
      * @param user       The user to authenticate.
      * @param privileges The privileges to grant.
@@ -48,7 +50,8 @@ public abstract class AbstractControllerTest extends AbstractManaZeakTest {
                     return new MzkGrantedAuthority(privilege);
                 })
                 .toList();
-        var auth = new UsernamePasswordAuthenticationToken(user.getUsername(), "pw", authorities);
+        MzkUserDetail userDetail = new MzkUserDetail(user, authorities);
+        var auth = new UsernamePasswordAuthenticationToken(userDetail, "pw", authorities);
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
 }
