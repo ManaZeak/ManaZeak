@@ -1,15 +1,23 @@
 package org.manazeak.manazeak.manager.library.integration.cache;
 
 import lombok.RequiredArgsConstructor;
+import org.manazeak.manazeak.constant.cache.CacheEnum;
+import org.manazeak.manazeak.daos.track.AlbumDAO;
+import org.manazeak.manazeak.daos.track.ArtistDAO;
+import org.manazeak.manazeak.daos.track.GenreDAO;
+import org.manazeak.manazeak.daos.track.LabelDAO;
+import org.manazeak.manazeak.daos.reference.KeyDAO;
+import org.manazeak.manazeak.entity.dto.library.integration.album.AlbumLinkerProjection;
+import org.manazeak.manazeak.entity.dto.library.integration.artist.ArtistLinkerProjection;
+import org.manazeak.manazeak.entity.dto.library.integration.genre.GenreLinkerProjection;
+import org.manazeak.manazeak.entity.dto.library.integration.key.KeyLinkerProjection;
+import org.manazeak.manazeak.entity.dto.library.integration.label.LabelLinkerProjection;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedTrackDto;
-import org.manazeak.manazeak.manager.library.integration.album.AlbumIntegrationCacheManager;
-import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegrationCacheManager;
 import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegrationManager;
-import org.manazeak.manazeak.manager.library.integration.genre.GenreIntegrationCacheManager;
-import org.manazeak.manazeak.manager.library.integration.key.TonalKeyCacheManager;
-import org.manazeak.manazeak.manager.library.integration.label.LabelIntegrationCacheManager;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
@@ -21,25 +29,42 @@ import java.util.Set;
  */
 @Component
 @RequiredArgsConstructor
-public class CacheIntegrationInitializer {
+public class CacheIntegrationInitializer implements InitializingBean {
 
     /**
      * The integration manager for the artists.
      */
     private final ArtistIntegrationManager artistIntegrationManager;
-    private final ArtistIntegrationCacheManager artistIntegrationCacheManager;
-    private final AlbumIntegrationCacheManager albumIntegrationCacheManager;
-    private final LabelIntegrationCacheManager labelIntegrationCacheManager;
-    private final GenreIntegrationCacheManager genreIntegrationCacheManager;
-    private final TonalKeyCacheManager tonalKeyCacheManager;
 
+    private final IntegrationCacheFactory cacheFactory;
+    private final CacheManager cacheManager;
+    private final ArtistDAO artistDAO;
+    private final AlbumDAO albumDAO;
+    private final LabelDAO labelDAO;
+    private final GenreDAO genreDAO;
+    private final KeyDAO keyDAO;
+
+    private AbstractIntegrationCacheLoaderManager<ArtistLinkerProjection> artistCacheManager;
+    private AbstractIntegrationCacheLoaderManager<AlbumLinkerProjection> albumCacheManager;
+    private AbstractIntegrationCacheLoaderManager<LabelLinkerProjection> labelCacheManager;
+    private AbstractIntegrationCacheLoaderManager<GenreLinkerProjection> genreCacheManager;
+    private AbstractIntegrationCacheLoaderManager<KeyLinkerProjection> keyCacheManager;
+
+    @Override
+    public void afterPropertiesSet() {
+        artistCacheManager = cacheFactory.create(CacheEnum.ARTIST_ID_BY_NAME, cacheManager, artistDAO::getArtistByNames);
+        albumCacheManager = cacheFactory.create(CacheEnum.ALBUM_ID_BY_LOCATION, cacheManager, albumDAO::getAlbumsByLocations);
+        labelCacheManager = cacheFactory.create(CacheEnum.LABEL_ID_BY_NAME, cacheManager, labelDAO::getLabelsByNames);
+        genreCacheManager = cacheFactory.create(CacheEnum.GENRE_ID_BY_NAME, cacheManager, genreDAO::getGenreByNames);
+        keyCacheManager = cacheFactory.create(CacheEnum.KEY_ID_BY_NAME, cacheManager, elements -> keyDAO.getAll());
+    }
 
     /**
      * Initialise the caches that are needed to integrate the data into the database. This operation is done only once at each integration.
      */
     public void initCacheIntegration() {
         // Initialise the tonal keys cache.
-        tonalKeyCacheManager.addAllElementFromDatabaseToCache();
+        keyCacheManager.addAllElementFromDatabaseToCache();
     }
 
     /**
@@ -68,13 +93,13 @@ public class CacheIntegrationInitializer {
         }
 
         // Getting the artists in the database that are not present inside the cache.
-        artistIntegrationCacheManager.addElementsFromDatabaseToCache(artistsNames);
+        artistCacheManager.addElementsFromDatabaseToCache(artistsNames);
         // Getting the albums in the database that are not present inside the cache.
-        albumIntegrationCacheManager.addElementsFromDatabaseToCache(albumsNames);
+        albumCacheManager.addElementsFromDatabaseToCache(albumsNames);
         // Getting the label in the database that are not present inside the cache.
-        labelIntegrationCacheManager.addElementsFromDatabaseToCache(labelNames);
+        labelCacheManager.addElementsFromDatabaseToCache(labelNames);
         // Getting the genre in the database that are not present inside the cache.
-        genreIntegrationCacheManager.addElementsFromDatabaseToCache(genreNames);
+        genreCacheManager.addElementsFromDatabaseToCache(genreNames);
     }
 
 }
