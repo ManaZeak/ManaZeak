@@ -70,7 +70,7 @@
     "postcss-import": "^17.0.0",
     "postcss-loader": "^8.1.1",
     "postcss-preset-env": "^11.6.1",
-    "sass": "^1.86.0",
+    "sass": "^2.2.0",
     "sass-loader": "^17.0.1",
     "stylelint": "^17.16.0",
     "stylelint-webpack-plugin": "^5.0.1",
