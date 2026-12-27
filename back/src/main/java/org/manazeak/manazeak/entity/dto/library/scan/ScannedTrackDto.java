@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Contains the information about a track.
+ * File attributes collected during traversal, before reading the audio tags.
  */
 @Data
 public class ScannedTrackDto {
@@ -17,6 +17,7 @@ public class ScannedTrackDto {
     private final Path trackPath;
     private final long modifiedNanos;
     private final long size;
+    /** Existing catalogue ID assigned during path comparison, or {@code null} for a new file. */
     private Long trackId;
 
     private final LocalDateTime lastModificationDate;
@@ -25,6 +26,14 @@ public class ScannedTrackDto {
 
     private final boolean isMp3;
 
+    /**
+     * Captures the timestamp at filesystem precision for change detection. Folder dates
+     * use the local date and time derived from the same attributes.
+     *
+     * @param trackPath      absolute path of the audio file
+     * @param fileAttributes attributes supplied by the file visitor
+     * @param isMp3          whether the file has an MP3 extension
+     */
     public ScannedTrackDto(Path trackPath, BasicFileAttributes fileAttributes, boolean isMp3) {
         this.trackPath = trackPath;
         this.modifiedNanos = fileAttributes.lastModifiedTime().to(TimeUnit.NANOSECONDS);

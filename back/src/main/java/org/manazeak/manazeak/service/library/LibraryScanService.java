@@ -11,6 +11,10 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 
+/**
+ * Coordinates the asynchronous scan shared by the scan and rescan endpoints.
+ * The first run imports the library. Later runs reuse the same process to update it.
+ */
 @Service
 @RequiredArgsConstructor
 public class LibraryScanService {
@@ -19,12 +23,20 @@ public class LibraryScanService {
     private final ThumbnailManager thumbnailManager;
     private final LibraryScanStatusManager libraryScanStatusManager;
 
+    /**
+     * Collects the complete file inventory before starting the database transaction.
+     * The scan stays active through thumbnail generation so another scan cannot start
+     * while the workers are still reading the newly committed catalogue.
+     *
+     * @throws MzkRuntimeException if a scan is already active or the inventory cannot be completed
+     */
     @Async
     public void scanLibrary() {
-        // Only the owner of the active scan may finish it.
+        // Start outside the try block so a rejected request cannot end another scan in finally.
         libraryScanStatusManager.startScan(true);
         ScanStepEnum outcome = ScanStepEnum.FAILED;
         try {
+            // A failed directory walk must never supply a partial list of tracks for deletion.
             libraryScanStatusManager.setCurrentStep(ScanStepEnum.ENUMERATING_FILES);
             var inventory = libraryScanManager.scanLibraryFolder();
             // The thumbnail workers use other connections and must see committed tracks.
@@ -35,6 +47,7 @@ public class LibraryScanService {
         } catch (IOException e) {
             throw new MzkRuntimeException("Incomplete library scan", e);
         } finally {
+            // Record the outcome separately so a rollback still leaves a visible failure.
             libraryScanStatusManager.endLibraryScan(outcome);
         }
     }

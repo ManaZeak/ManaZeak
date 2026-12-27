@@ -12,6 +12,10 @@ import org.springframework.stereotype.Repository;
 
 import java.util.*;
 
+/**
+ * Reads the track index and applies the track, playlist and album changes of a library scan.
+ * The caller groups these operations in the same catalogue transaction.
+ */
 @Repository
 public class TrackIntegrationDAO {
 
@@ -42,11 +46,18 @@ public class TrackIntegrationDAO {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /** Read paths once for the whole library, including artists whose directory has disappeared. */
+    /**
+     * Reads all stored paths in one query, including artists whose folders have disappeared.
+     * Each exact path must identify a single track so the scan can reuse its ID safely.
+     *
+     * @return a mutable index of the last successful import at each path
+     * @throws MzkRuntimeException if multiple tracks share a path
+     */
     public Map<String, IndexedTrack> loadTrackIndex() {
         Map<String, IndexedTrack> index = new HashMap<>();
         jdbcTemplate.query(connection -> {
             var statement = connection.prepareStatement("SELECT location, track_id, file_modified_ns, file_size FROM track");
+            // Fetch rows in batches while building the index directly from the result set.
             statement.setFetchSize(LibraryConstant.SCAN_BUFFER_SIZE);
             return statement;
         }, rs -> {
@@ -59,12 +70,19 @@ public class TrackIntegrationDAO {
         return index;
     }
 
+    /**
+     * Removes confirmed missing tracks, including every occurrence in every playlist.
+     * Recalculates the affected album totals even when no file required tag extraction.
+     *
+     * @param ids catalogue IDs whose absence was verified after the directory walk
+     */
     public void removeMissingTracks(List<Long> ids) {
         // Use an array to avoid exceeding PostgreSQL's parameter limit for large deletions.
         Long[] removed = ids.toArray(Long[]::new);
         List<Long> playlists = jdbcTemplate.queryForList("""
                 DELETE FROM playlist_track WHERE track_id = ANY (?) RETURNING playlist_id
                 """, Long.class, (Object) removed);
+        // Close gaps only in affected playlists. Keep surviving entries in their original order.
         if (!playlists.isEmpty()) {
             jdbcTemplate.update("""
                     UPDATE playlist_track pt SET rank = ordered.position
@@ -74,6 +92,7 @@ public class TrackIntegrationDAO {
                     WHERE pt.playlist_track_id = ordered.playlist_track_id AND pt.rank <> ordered.position
                     """, (Object) playlists.toArray(Long[]::new));
         }
+        // Clear foreign key references before deleting the tracks and collecting their album IDs.
         jdbcTemplate.update("DELETE FROM moodbar_error WHERE track_id = ANY (?)", (Object) removed);
         deleteTracksAssociation(ids);
         List<Long> albums = jdbcTemplate.queryForList("""
@@ -83,6 +102,12 @@ public class TrackIntegrationDAO {
         removeEmptyAlbums(albums);
     }
 
+    /**
+     * Removes empty albums unless they still have a biography or recording location.
+     * Artists retain their credits when their last release disappears.
+     *
+     * @param albums IDs of albums that lost at least one track
+     */
     private void removeEmptyAlbums(List<Long> albums) {
         // Preserve albums with independently maintained metadata.
         List<Long> empty = jdbcTemplate.queryForList("""
@@ -105,7 +130,13 @@ public class TrackIntegrationDAO {
                 """, (Object) artists.toArray(Long[]::new));
     }
 
-    /** The extracted batch contains only changed tracks, never use its subtotal as the album duration. */
+    /**
+     * Recalculates duration from all tracks in each affected album, including unchanged
+     * tracks omitted from the extraction batch. Explicit track and disc totals from tags
+     * take precedence over counts derived from the files currently available.
+     *
+     * @param albums album IDs returned by the track merge or deletion
+     */
     private void refreshAlbumTotals(List<Long> albums) {
         jdbcTemplate.update("""
                 UPDATE album a SET (duration, total_track, disk_total) = (
@@ -119,10 +150,11 @@ public class TrackIntegrationDAO {
     }
 
     /**
-     * Associate the track id with a set of artists id.
+     * Collects links between a track and its artists, genres or musical keys.
      *
-     * @param artistsIds The artists ids.
-     * @param trackId    The track id.
+     * @param trackId      ID of the track being linked
+     * @param artistsIds   IDs of the related entities
+     * @param associations destination for the pairs to insert
      */
     private static void addPairsAssociation(Long trackId, Set<Long> artistsIds, ArrayList<Pair<Long, Long>> associations) {
         if (artistsIds == null) {
@@ -136,18 +168,19 @@ public class TrackIntegrationDAO {
     }
 
     /**
-     * Merge the tracks that has been scanned into the database.
+     * Inserts new tracks and updates existing tracks by ID before refreshing their albums.
      *
      * @param tracks The information about the scanned tracks.
      */
     public void mergeTracks(List<TrackIntegrationDto> tracks) {
-        // Inserting
+        // Store the file attributes together with the tags so a failed import stays eligible for retry.
         jdbcTemplate.batchUpdate(SQL_TRACK_MERGE, new TrackIntegrationUpsertSetter(tracks));
         refreshAlbumTotals(tracks.stream().map(TrackIntegrationDto::getAlbumId).toList());
     }
 
     /**
-     * Delete all the association between the tracks and the linked objects.
+     * Clears associations derived from audio tags in bounded batches.
+     * Playlist membership is handled separately when a track actually disappears.
      *
      * @param trackIds The list of track ids.
      */
@@ -155,6 +188,7 @@ public class TrackIntegrationDAO {
         for (int i = 0; i < trackIds.size(); i += LibraryConstant.SCAN_BUFFER_SIZE) {
             int end = Math.min(i + LibraryConstant.SCAN_BUFFER_SIZE, trackIds.size());
             Object[] batch = trackIds.subList(i, end).toArray();
+            // Generate the placeholders for the actual batch length, including the final partial batch.
             for (TrackLinkTableEnum link : TrackLinkTableEnum.values()) {
                 jdbcTemplate.update(link.getDeleteRequestWithParams(batch.length), batch);
             }

@@ -19,12 +19,13 @@ public final class TrackTagMapper {
     }
 
     /**
-     * Contains the mapping between the track's tags and the objects.
+     * Maps one track and initializes the shared album and artist metadata from the first usable tags.
      *
      * @param fileContainer The information extracted from the tags.
      * @param album         The information about the current album.
      * @param band          The information about the current band.
-     * @return The information about the track.
+     * @return the track metadata ready for integration
+     * @throws MzkTagException if required track or album fields are missing
      */
     public static ExtractedTrackDto mapExtractedTrackToObjects(
             AudioFileContainerDto fileContainer,
@@ -36,9 +37,11 @@ public final class TrackTagMapper {
         if (track.getDiscNumber() == null || track.getTrackNumber() == null) {
             throw new MzkTagException("Missing disc or track number", "error.tag.reading", track.getLocation());
         }
+        // Reuse the album metadata when a previous track has already supplied it.
         if (album.getTitle() == null) {
             fillAlbumInformation(fileContainer, album);
         }
+        // Take the folder artist from the album artist tag, which can differ from the performer.
         if (band.getName() == null) {
             band.setName(fileContainer.getAlbumArtist());
         }
@@ -46,10 +49,12 @@ public final class TrackTagMapper {
     }
 
     /**
-     * Get the information extracted in the track's tags into the album.
+     * Reads shared album metadata. Missing track and disc totals are derived from
+     * the complete album in the database after the changed tracks have been merged.
      *
-     * @param fileContainer the information about information
-     * @param album         The information about the album.
+     * @param fileContainer tags read from the current file
+     * @param album         album to populate
+     * @throws MzkTagException if required album fields are missing
      */
     private static void fillAlbumInformation(AudioFileContainerDto fileContainer, ExtractedAlbumDto album) throws MzkTagException {
         album.setDiscTotal(CastUtil.castStringToInt(fileContainer.getDiskTotal()));
@@ -69,6 +74,7 @@ public final class TrackTagMapper {
                 || CompilationTypeEnum.getCompilationByCode(album.getCompilationCode()) == null) {
             throw new MzkTagException("Incomplete album tags", "error.tag.reading", fileContainer.getFileLocation());
         }
+        // Set the title last so another track can supply the album metadata if validation failed.
         album.setTitle(fileContainer.getAlbum());
     }
 

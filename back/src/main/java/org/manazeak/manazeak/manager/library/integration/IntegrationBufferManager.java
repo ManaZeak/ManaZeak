@@ -34,10 +34,12 @@ public class IntegrationBufferManager {
     private final TrackIntegrationManager trackIntegrationManager;
 
     /**
-     * Integrate a buffer of tracks into the database.
-     * This part is synchronized because the id must be the same and must be present inside the database.
+     * Merges one batch of extracted tags into the database. Serializing access to the
+     * shared ID caches keeps references consistent across batches.
      *
-     * @param bands The information about the extracted tags.
+     * @param bands          artists with readable tracks in this batch
+     * @param packageNumber  zero-based index in batch completion order
+     * @param totalPackages  number of batches submitted for this scan
      */
     public synchronized void integrateBuffer(List<ExtractedBandDto> bands, int packageNumber, int totalPackages) {
         log.info("Starting the database insertion of the tags for the package {}/{}.", packageNumber + 1, totalPackages);
@@ -69,7 +71,8 @@ public class IntegrationBufferManager {
         genreIntegrationDAO.mergeGenres(new ArrayList<>(integrationContainer.getGenreIntegrationHelper().getGenres().values()));
         log.info("Finished: merging the genres.");
 
-        // Integrating the tracks into the database.
+        // Merge tracks last so all referenced albums, credits and genres have IDs.
+        // The track manager allocates IDs only for paths absent from the scan index.
         log.info("Starting: merging the tracks.");
         trackIntegrationManager.mergeTracksIntoDatabase(new ArrayList<>(integrationContainer.getTrackIntegrationHelper().getTracksByLocation().values()));
         log.info("Finished: merging the tracks.");

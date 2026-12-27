@@ -22,9 +22,10 @@ public interface ScanStatusDAO extends CrudRepository<ScanStatus, Long> {
     Optional<ScanStatus> findScanStatusByIsActiveIsTrue();
 
     /**
-     * Get the current scan status.
+     * Finds the active scan or the latest failure until another scan starts.
      *
-     * @return An optional containing the scan status found.
+     * @param failedStep database ID of the failure status
+     * @return the status to display, or {@code null} if there is no reportable scan
      */
     @Query("""
             select new org.manazeak.manazeak.entity.dto.library.scan.ScanStatusDto(

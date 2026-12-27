@@ -20,11 +20,19 @@ public class MenuPageController {
 
     private final LibraryScanStatusService libraryScanStatusService;
 
+    /**
+     * Prepares the menu and the current scan progress. Only administrators see the last failure.
+     *
+     * @param model attributes used to render the menu
+     * @return the menu page fragment
+     */
     @Security(PrivilegeEnum.PLAY)
     @GetMapping("/menupage/")
     public String getMenuPage(Model model) {
+        // The same privilege controls the administration button and the failure message.
         boolean isAdmin = SecurityUtil.currentUserHasPrivilege(PrivilegeEnum.ADMV);
         model.addAttribute("isAdmin", isAdmin);
+        // Show progress while a scan runs and omit the step counter for a terminal failure.
         var status = libraryScanStatusService.getLibraryScanStatus();
         if (status != null) {
             boolean failed = ScanStepEnum.FAILED.getStepId().equals(status.stepNumber());

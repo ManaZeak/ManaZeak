@@ -34,6 +34,8 @@ public class AlbumIntegrationUpsertSetter implements BatchPreparedStatementSette
         // Setting the data on the prepared statement.
         ps.setLong(1, currentAlbum.getAlbumId());
         ps.setString(2, currentAlbum.getTitle());
+        // Missing totals use zero until all tracks have been merged. The flags below distinguish them
+        // from explicit tag values, which must survive later scans of a partially available album.
         ps.setInt(3, currentAlbum.getTotalTrack() == null ? 0 : currentAlbum.getTotalTrack());
         ps.setInt(4, currentAlbum.getReleaseYear());
         ps.setTimestamp(5, DateUtil.getTimeStamp(currentAlbum.getReleaseDate()));

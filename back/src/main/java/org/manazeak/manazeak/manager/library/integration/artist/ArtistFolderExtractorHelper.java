@@ -25,7 +25,8 @@ public final class ArtistFolderExtractorHelper {
     /**
      * Extract an artist folder containing albums and tracks.
      *
-     * @return The extracted data of the artist.
+     * @param artistFolder artist folder selected for tag extraction
+     * @return the artist metadata, or {@code null} when no album yielded a readable track
      */
     public static ExtractedBandDto extractArtistFolder(ScannedArtistDto artistFolder) {
         // Creating the band object.
@@ -52,7 +53,7 @@ public final class ArtistFolderExtractorHelper {
      *
      * @param band         The information about the band of the album.
      * @param scannedAlbum The information about the album folder.
-     * @return The album information extracted in the track tags.
+     * @return the extracted album, or {@code null} if none of its tracks could be read
      */
     private static ExtractedAlbumDto extractAlbumFolder(ExtractedBandDto band, ScannedAlbumDto scannedAlbum) {
         // Build the album object.
@@ -81,7 +82,7 @@ public final class ArtistFolderExtractorHelper {
      * @param band         The information about the band of the track.
      * @param album        The information about the album of the track.
      * @param scannedTrack The FS information about the track.
-     * @return The track that will be added to the album.
+     * @return the extracted track, or {@code null} when its file or tags cannot be read
      */
     private static ExtractedTrackDto extractTrackFile(ExtractedBandDto band,
                                                       ExtractedAlbumDto album,
@@ -92,10 +93,12 @@ public final class ArtistFolderExtractorHelper {
             // Mapping the container with the extracted objects.
             ExtractedTrackDto track = TrackTagMapper.mapExtractedTrackToObjects(fileContainer, album, band);
             track.setMp3(scannedTrack.isMp3());
+            // Save the matched ID and timestamp only with successfully extracted tags.
             track.setTrackId(scannedTrack.getTrackId());
             track.setModifiedNanos(scannedTrack.getModifiedNanos());
             return track;
         } catch (MzkTagException | NumberFormatException | DateTimeParseException | MzkRuntimeException e) {
+            // Keep the previous database version so the next scan can retry this file.
             LOG.warn("Error during the extraction of the track tag : {}", scannedTrack.getTrackPath(), e);
         }
         return null;

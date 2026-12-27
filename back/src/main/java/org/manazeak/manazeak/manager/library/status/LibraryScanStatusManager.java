@@ -13,7 +13,8 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
- * Allows to handle the status of the scan of the library.
+ * Records progress in separate transactions so readers can follow an active scan
+ * and its final status survives a rollback of the catalogue changes.
  */
 @Component
 @RequiredArgsConstructor
@@ -26,7 +27,11 @@ public class LibraryScanStatusManager {
     private final AutonomousTransactionManager autonomousTransactionManager;
 
     /**
-     * Check if another library isn't in the process of integration.
+     * Registers an active scan. The unique database index also protects against
+     * two requests passing the initial check at the same time.
+     *
+     * @param isRescan whether the scan uses incremental updates
+     * @throws MzkRuntimeException if the initial check finds an active scan
      */
     public void startScan(boolean isRescan) {
         // Check if another library is in the process of integration.
@@ -59,9 +64,9 @@ public class LibraryScanStatusManager {
     }
 
     /**
-     * Set the number of tracks that has been found on the FS to be analysed.
+     * Records the number of files selected for tag extraction after path comparison.
      *
-     * @param numberTrackScanned The number of scanned tracks.
+     * @param numberTrackScanned number of new or changed files, including retries
      */
     public void setNumberTrackScanned(int numberTrackScanned) {
         autonomousTransactionManager.runInTransaction(() -> {
@@ -73,7 +78,10 @@ public class LibraryScanStatusManager {
     }
 
     /**
-     * Set the library as not active and put the end time.
+     * Records the outcome and end time and releases the active scan.
+     *
+     * @param outcome {@link ScanStepEnum#DONE} on success or {@link ScanStepEnum#FAILED} on failure
+     * @throws MzkRuntimeException if there is no active scan
      */
     public void endLibraryScan(ScanStepEnum outcome) {
         autonomousTransactionManager.runInTransaction(() -> {

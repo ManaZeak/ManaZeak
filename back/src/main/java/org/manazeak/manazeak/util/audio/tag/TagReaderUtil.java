@@ -204,6 +204,7 @@ public final class TagReaderUtil {
         container.setPerformer(flacTag.getFirst(FieldKey.PERFORMER).trim());
         // Getting the release date of the track.
         container.setReleaseDate(flacTag.getFirst(FieldsTagEnum.RELEASEDATE.name()).trim());
+        // Some FLAC files carry the release date only in the ORIGINALDATE field.
         if (container.getReleaseDate().isEmpty()) {
             container.setReleaseDate(flacTag.getFirst("ORIGINALDATE").trim());
         }

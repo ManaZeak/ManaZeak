@@ -26,6 +26,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * Exercises file discovery, tag extraction and database reconciliation across successive scans.
+ * Tests that change the library work on temporary copies of the audio fixtures.
+ */
 class LibraryScanServiceTest extends AbstractManaZeakTest {
 
     @Autowired private LibraryScanManager manager;
@@ -38,6 +42,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     private LibraryScanService service;
     private ThumbnailManager thumbnails;
 
+    /** Redirects the library to a fresh directory and isolates thumbnail generation. */
     @BeforeEach
     void prepareLibrary() {
         fixtures = LibraryConstant.LIBRARY_PATH;
@@ -47,6 +52,13 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         service = new LibraryScanService(manager, thumbnails, status);
     }
 
+    /**
+     * Copies a tagged fixture into the temporary artist and album hierarchy.
+     *
+     * @param target path relative to the test library
+     * @return the path used to look up the imported track
+     * @throws IOException if the fixture or its destination is unavailable
+     */
     private Path copy(String target) throws IOException {
         Path path = root.resolve(target);
         Files.createDirectories(path.getParent());
@@ -54,10 +66,19 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         return Files.copy(fixtures.resolve(source), path);
     }
 
+    /**
+     * @param path exact file path in the catalogue
+     * @return the ID used to check playlist membership across scans
+     */
     private long id(Path path) {
         return jdbc.queryForObject("SELECT track_id FROM track WHERE location = ?", Long.class, path.toString());
     }
 
+    /**
+     * Runs a scan and checks the number of files selected for extraction, including failed reads.
+     *
+     * @param expectedReads expected number of tag reads, independent of the total inventory size
+     */
     private void scan(int expectedReads) {
         service.scanLibrary();
         cleanJpa();
@@ -68,6 +89,12 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
                 """, Integer.class, ScanStepEnum.DONE.getStepId()));
     }
 
+    /**
+     * Creates a playlist with one row per occurrence, including repeated tracks.
+     *
+     * @param playlistId ID of the new playlist
+     * @param tracks     track IDs in playback order
+     */
     private void playlist(long playlistId, long... tracks) {
         jdbc.update("""
                 INSERT INTO playlist (playlist_id, name, creation_date, is_public, is_public_editable, append_track)
@@ -81,6 +108,10 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         }
     }
 
+    /**
+     * @param playlistId playlist to inspect
+     * @return the remaining track IDs in playback order
+     */
     private List<Long> contents(long playlistId) {
         return jdbc.queryForList("SELECT track_id FROM playlist_track WHERE playlist_id = ? ORDER BY rank",
                 Long.class, playlistId);
@@ -89,6 +120,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     @Test
     void inventoryIncludesEveryAlbumAndSkipsSyncthing() throws IOException {
         LibraryConstant.LIBRARY_PATH = fixtures;
+        // Check every artist, album and track count independently of directory traversal order.
         var inventory = manager.scanLibraryFolder();
         assertEquals(2, inventory.getArtists().size());
         assertEquals(8, inventory.getTotalScannedTracks());
@@ -107,6 +139,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         LibraryConstant.LIBRARY_PATH = fixtures;
         scan(8);
         assertEquals(8, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+        // Albums 1 and 3 supply track totals in their tags. Albums 2 and 4 rely on the files present.
         assertEquals(List.of(5, 2, 3, 2), jdbc.queryForList("SELECT total_track FROM album ORDER BY title", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT disk_total FROM album WHERE title = 'Album 4'", Integer.class));
         scan(0);
@@ -114,6 +147,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
 
     @Test
     void samePathsAreStableAcrossScansEvenWithOverlappingArtistNames() throws IOException {
+        // Prefix and wildcard queries would confuse these distinct artist paths.
         Path first = copy("Air/A/1.MP3");
         Path second = copy("Airbag/B/2.flac");
         copy("A%_r/C/3.mp3");
@@ -133,6 +167,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         scan(2);
         long oldId = id(first);
         playlist(1, oldId);
+        // Give the unchanged track a distinct duration so a partial album sum is detectable.
         jdbc.update("UPDATE track SET duration = 123 WHERE track_id = ?", id(second));
         Files.setLastModifiedTime(first, FileTime.fromMillis(1000));
         scan(1);
@@ -140,6 +175,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         assertEquals(List.of(oldId), contents(1));
         assertEquals(jdbc.queryForObject("SELECT sum(duration) FROM track", Double.class),
                 jdbc.queryForObject("SELECT duration FROM album", Double.class));
+        // Simulate the first scan of a track imported before file attributes were recorded.
         jdbc.update("UPDATE track SET file_modified_ns = NULL, file_size = NULL WHERE track_id = ?", oldId);
         scan(1);
         scan(0);
@@ -205,6 +241,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         playlist(1, oldId);
         FileTime time = Files.getLastModifiedTime(file);
         Files.writeString(file, "broken");
+        // Keep the timestamp unchanged to exercise size-based change detection.
         Files.setLastModifiedTime(file, time);
         Path other = copy("Other/Album/2.flac");
         scan(2);
@@ -248,6 +285,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
 
     @Test
     void allExtractionBatchesAreIntegratedIncludingTheLastPartialBatch() throws IOException {
+        // With 40 folders per batch, the final folder must still be submitted for extraction.
         for (int i = 0; i < 41; ++i) {
             copy("Artist" + i + "/Album/track.mp3");
         }
@@ -260,6 +298,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     void largeDeletionCleansTrackAssociationsAcrossBatches() throws IOException {
         Path kept = copy("Kept/Album/1.mp3");
         scan(1);
+        // Seed one more missing track than fits in a single batch of 1,000 association deletions.
         long keptId = id(kept);
         jdbc.update("""
                 INSERT INTO track (track_id, title, disc_number, track_number, duration, location, is_mp3)
@@ -289,6 +328,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         status.startScan(true);
         assertThrows(MzkRuntimeException.class, () -> manager.synchronizeLibrary(inventory));
         assertTrue(id(added) > 0);
+        // End the outer test transaction and check that the batch did not commit independently.
         TestTransaction.end();
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM track WHERE location = ?", Integer.class, added.toString()));
     }

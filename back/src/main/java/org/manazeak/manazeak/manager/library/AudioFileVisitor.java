@@ -56,11 +56,12 @@ public class AudioFileVisitor implements FileVisitor<Path> {
     private int totalScannedTrack = 0;
 
     /**
-     * Called before entering into a directory
+     * Opens the artist or album folder at the current depth, skipping Syncthing metadata.
      *
      * @param path                The current path.
      * @param basicFileAttributes The information about the directory.
-     * @return The status of the visit.
+     * @return the traversal decision for this directory
+     * @throws MzkRuntimeException if the directory is nested below an album
      */
     @Override
     public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes basicFileAttributes) {
@@ -91,7 +92,8 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      *
      * @param path                The path of the current file.
      * @param basicFileAttributes The information about the file.
-     * @return The status of the visit.
+     * @return the traversal decision for this file
+     * @throws MzkRuntimeException if an audio file is outside an artist's album folder
      */
     @Override
     public FileVisitResult visitFile(Path path, BasicFileAttributes basicFileAttributes) {
@@ -127,11 +129,13 @@ public class AudioFileVisitor implements FileVisitor<Path> {
     }
 
     /**
-     * Called when exiting a directory.
+     * Adds a fully visited album or artist to its parent. A directory can fail after
+     * some entries have been visited, leaving a partial inventory unsafe for deletion.
      *
      * @param path The current path.
-     * @param e    Error when processing the sub elements.
-     * @return The status of the visit.
+     * @param e    error reported while listing the directory, or {@code null} on success
+     * @return {@link FileVisitResult#CONTINUE} after a successful visit
+     * @throws IOException if the directory listing was incomplete
      */
     @Override
     public FileVisitResult postVisitDirectory(Path path, IOException e) throws IOException {

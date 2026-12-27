@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.concurrent.*;
 
 /**
- * Integrate the data contains in the track tags into the database.
+ * Extracts track tags in parallel and integrates completed batches on the scan thread.
  */
 @Component
 @RequiredArgsConstructor
@@ -27,21 +27,24 @@ public class LibraryIntegrationManager {
     private final IntegrationBufferManager integrationBufferManager;
     private final CacheIntegrationInitializer cacheIntegrationInitializer;
     /**
-     * The number of artist folder that will be integrated by thread.
+     * Maximum number of artist folders in one extraction batch.
      */
     @Value("${app.bufferLength}")
     private int bufferSize;
 
 
     /**
-     * Integrate the data that has been marked as changed.
+     * Splits the changed artist folders into batches and waits for every extraction result.
+     * Database writes share the caller's transaction so a failed worker rolls back earlier batches.
      *
-     * @param artists The list of folder containing artists.
+     * @param artists folders containing new or modified tracks
+     * @throws MzkRuntimeException if the batch size is invalid, a worker fails or the wait is interrupted
      */
     public void integrateScannedLibrary(List<ScannedArtistDto> artists) {
         if (bufferSize <= 0) {
             throw new MzkRuntimeException("app.bufferLength must be positive");
         }
+        // Discard identifiers from earlier scans before loading the reference data for this run.
         clearAllIntegrationCaches();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             cacheIntegrationInitializer.initCacheIntegration();
@@ -52,11 +55,12 @@ public class LibraryIntegrationManager {
                 // Bound both open files and completed batches waiting for the database.
                 while (submitted < packages && submitted - completed < LibraryConstant.LIBRARY_SCAN_THREAD_NUMBER) {
                     int start = submitted * bufferSize;
+                    // The last batch may contain fewer folders than the configured buffer size.
                     var folders = artists.subList(start, Math.min(artists.size(), start + bufferSize));
                     results.submit(() -> extractFolders(folders));
                     submitted++;
                 }
-                // Only extraction is parallel. All writes participate in the caller's transaction.
+                // Consume batches in completion order while keeping writes on the transaction's thread.
                 var bands = results.take().get();
                 if (!bands.isEmpty()) {
                     integrationBufferManager.integrateBuffer(bands, completed, packages);
@@ -65,13 +69,21 @@ public class LibraryIntegrationManager {
         } catch (ExecutionException e) {
             throw new MzkRuntimeException("Library extraction failed", e.getCause());
         } catch (InterruptedException e) {
+            // Preserve the interruption for the caller and abort the entire integration.
             Thread.currentThread().interrupt();
             throw new MzkRuntimeException("Library extraction interrupted", e);
         } finally {
+            // A rolled-back batch may have cached IDs that never reached the database.
             clearAllIntegrationCaches();
         }
     }
 
+    /**
+     * Reads the tags for one batch. An artist with no readable tracks contributes no metadata.
+     *
+     * @param folders artist folders assigned to this worker
+     * @return the artists with at least one successfully extracted track
+     */
     private List<ExtractedBandDto> extractFolders(List<ScannedArtistDto> folders) {
         List<ExtractedBandDto> bands = new ArrayList<>();
         for (var folder : folders) {
@@ -84,7 +96,7 @@ public class LibraryIntegrationManager {
     }
 
     /**
-     * Delete all the data that is contained inside the cache in case the cache is not empty.
+     * Clears the identifier caches used to link entities across extraction batches.
      */
     private void clearAllIntegrationCaches() {
         // The list of the caches that needs to be cleared.

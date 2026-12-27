@@ -55,7 +55,7 @@ public class TrackIntegrationHelper {
     public void extractTrack(ExtractedTrackDto extractedTrack, ExtractedAlbumDto extractedAlbum) {
         // Creating the new object and filling it.
         TrackIntegrationDto track = new TrackIntegrationDto();
-        // Getting the id for the track
+        // Carry the scan result through to the upsert so a tag edit keeps its original track ID.
         track.setTitle(extractedTrack.getTitle());
         track.setTrackId(extractedTrack.getTrackId());
         track.setModifiedNanos(extractedTrack.getModifiedNanos());
