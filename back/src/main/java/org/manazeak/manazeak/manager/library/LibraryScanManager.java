@@ -8,6 +8,8 @@ import org.manazeak.manazeak.constant.library.ScanStepEnum;
 import org.manazeak.manazeak.daos.library.integration.track.TrackIntegrationDAO;
 import org.manazeak.manazeak.entity.dto.library.scan.IndexedTrack;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
+import org.manazeak.manazeak.entity.dto.library.scan.ScannedAlbumDto;
+import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.integration.LibraryIntegrationManager;
 import org.manazeak.manazeak.manager.library.integration.random.RandomInitializationManager;
@@ -111,8 +113,8 @@ public class LibraryScanManager {
      */
     private int retainChanges(LibraryScanResultDto inventory, Map<String, IndexedTrack> missing) {
         int changed = 0;
-        for (var artist : inventory.getArtists()) {
-            for (var album : artist.getAlbums()) {
+        for (ScannedArtistDto artist : inventory.getArtists()) {
+            for (ScannedAlbumDto album : artist.getAlbums()) {
                 album.getTracks().removeIf(file -> {
                     // An exact lookup keeps similarly named folders such as Air and Airbag independent.
                     IndexedTrack indexed = missing.remove(file.getTrackPath().toString());

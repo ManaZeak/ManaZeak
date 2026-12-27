@@ -2,6 +2,7 @@ package org.manazeak.manazeak.service.library;
 
 import lombok.RequiredArgsConstructor;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
+import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.LibraryScanManager;
 import org.manazeak.manazeak.manager.library.status.LibraryScanStatusManager;
@@ -38,7 +39,7 @@ public class LibraryScanService {
         try {
             // A failed directory walk must never supply a partial list of tracks for deletion.
             libraryScanStatusManager.setCurrentStep(ScanStepEnum.ENUMERATING_FILES);
-            var inventory = libraryScanManager.scanLibraryFolder();
+            LibraryScanResultDto inventory = libraryScanManager.scanLibraryFolder();
             // The thumbnail workers use other connections and must see committed tracks.
             if (libraryScanManager.synchronizeLibrary(inventory)) {
                 thumbnailManager.launchThumbnailGenerationDuringScan();

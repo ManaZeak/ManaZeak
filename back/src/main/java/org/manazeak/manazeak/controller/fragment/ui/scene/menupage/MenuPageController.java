@@ -7,6 +7,7 @@ import org.manazeak.manazeak.constant.library.ScanStepEnum;
 import org.manazeak.manazeak.constant.security.PrivilegeEnum;
 import org.manazeak.manazeak.controller.fragment.FragmentController;
 import org.manazeak.manazeak.controller.page.ui.UiFragmentEnum;
+import org.manazeak.manazeak.entity.dto.library.scan.ScanStatusDto;
 import org.manazeak.manazeak.service.library.LibraryScanStatusService;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +34,7 @@ public class MenuPageController {
         boolean isAdmin = SecurityUtil.currentUserHasPrivilege(PrivilegeEnum.ADMV);
         model.addAttribute("isAdmin", isAdmin);
         // Show progress while a scan runs and omit the step counter for a terminal failure.
-        var status = libraryScanStatusService.getLibraryScanStatus();
+        ScanStatusDto status = libraryScanStatusService.getLibraryScanStatus();
         if (status != null) {
             boolean failed = ScanStepEnum.FAILED.getStepId().equals(status.stepNumber());
             if (!failed || isAdmin) {

@@ -14,7 +14,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Extracts track tags in parallel and integrates completed batches on the scan thread.
@@ -46,9 +50,9 @@ public class LibraryIntegrationManager {
         }
         // Discard identifiers from earlier scans before loading the reference data for this run.
         clearAllIntegrationCaches();
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             cacheIntegrationInitializer.initCacheIntegration();
-            var results = new ExecutorCompletionService<List<ExtractedBandDto>>(executor);
+            CompletionService<List<ExtractedBandDto>> results = new ExecutorCompletionService<>(executor);
             int packages = Math.ceilDiv(artists.size(), bufferSize);
             int submitted = 0;
             for (int completed = 0; completed < packages; completed++) {
@@ -56,12 +60,12 @@ public class LibraryIntegrationManager {
                 while (submitted < packages && submitted - completed < LibraryConstant.LIBRARY_SCAN_THREAD_NUMBER) {
                     int start = submitted * bufferSize;
                     // The last batch may contain fewer folders than the configured buffer size.
-                    var folders = artists.subList(start, Math.min(artists.size(), start + bufferSize));
+                    List<ScannedArtistDto> folders = artists.subList(start, Math.min(artists.size(), start + bufferSize));
                     results.submit(() -> extractFolders(folders));
                     submitted++;
                 }
                 // Consume batches in completion order while keeping writes on the transaction's thread.
-                var bands = results.take().get();
+                List<ExtractedBandDto> bands = results.take().get();
                 if (!bands.isEmpty()) {
                     integrationBufferManager.integrateBuffer(bands, completed, packages);
                 }
@@ -86,8 +90,8 @@ public class LibraryIntegrationManager {
      */
     private List<ExtractedBandDto> extractFolders(List<ScannedArtistDto> folders) {
         List<ExtractedBandDto> bands = new ArrayList<>();
-        for (var folder : folders) {
-            var band = ArtistFolderExtractorHelper.extractArtistFolder(folder);
+        for (ScannedArtistDto folder : folders) {
+            ExtractedBandDto band = ArtistFolderExtractorHelper.extractArtistFolder(folder);
             if (band != null) {
                 bands.add(band);
             }

@@ -10,6 +10,7 @@ import org.springframework.data.util.Pair;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.PreparedStatement;
 import java.util.*;
 
 /**
@@ -56,13 +57,13 @@ public class TrackIntegrationDAO {
     public Map<String, IndexedTrack> loadTrackIndex() {
         Map<String, IndexedTrack> index = new HashMap<>();
         jdbcTemplate.query(connection -> {
-            var statement = connection.prepareStatement("SELECT location, track_id, file_modified_ns, file_size FROM track");
+            PreparedStatement statement = connection.prepareStatement("SELECT location, track_id, file_modified_ns, file_size FROM track");
             // Fetch rows in batches while building the index directly from the result set.
             statement.setFetchSize(LibraryConstant.SCAN_BUFFER_SIZE);
             return statement;
         }, rs -> {
             String path = rs.getString(1);
-            var track = new IndexedTrack(rs.getLong(2), rs.getObject(3, Long.class), rs.getObject(4, Long.class));
+            IndexedTrack track = new IndexedTrack(rs.getLong(2), rs.getObject(3, Long.class), rs.getObject(4, Long.class));
             if (index.put(path, track) != null) {
                 throw new MzkRuntimeException("Multiple tracks at the same path: " + path);
             }

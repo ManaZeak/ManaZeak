@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.manazeak.manazeak.AbstractManaZeakTest;
 import org.manazeak.manazeak.constant.library.LibraryConstant;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
+import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.AudioFileVisitor;
 import org.manazeak.manazeak.manager.library.LibraryScanManager;
@@ -121,7 +122,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     void inventoryIncludesEveryAlbumAndSkipsSyncthing() throws IOException {
         LibraryConstant.LIBRARY_PATH = fixtures;
         // Check every artist, album and track count independently of directory traversal order.
-        var inventory = manager.scanLibraryFolder();
+        LibraryScanResultDto inventory = manager.scanLibraryFolder();
         assertEquals(2, inventory.getArtists().size());
         assertEquals(8, inventory.getTotalScannedTracks());
         assertEquals(4, inventory.getCoverPaths().size());
@@ -318,7 +319,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     @Test
     void failedReconciliationRollsBackAlreadyIntegratedFiles() throws IOException {
         Path added = copy("New/Album/1.mp3");
-        var inventory = manager.scanLibraryFolder();
+        LibraryScanResultDto inventory = manager.scanLibraryFolder();
         // This track is back on disk by the time the final deletion check runs.
         Path back = copy("Old/Album/2.mp3");
         jdbc.update("""
