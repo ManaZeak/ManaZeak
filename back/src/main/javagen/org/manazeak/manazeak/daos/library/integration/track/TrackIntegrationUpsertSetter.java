@@ -34,6 +34,8 @@ public class TrackIntegrationUpsertSetter implements BatchPreparedStatementSette
         ps.setObject(12, track.getBpm());
         ps.setBoolean(13, track.isMp3());
         ps.setString(14, track.getMoodbar());
+        ps.setLong(15, track.getModifiedNanos());
+        ps.setLong(16, track.getSize());
     }
 
     @Override

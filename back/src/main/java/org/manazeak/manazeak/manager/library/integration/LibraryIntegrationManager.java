@@ -1,15 +1,13 @@
 package org.manazeak.manazeak.manager.library.integration;
 
-import jakarta.persistence.EntityManager;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.constant.cache.CacheEnum;
+import org.manazeak.manazeak.constant.library.LibraryConstant;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
 import org.manazeak.manazeak.manager.library.integration.artist.ArtistFolderExtractorHelper;
 import org.manazeak.manazeak.manager.library.integration.cache.CacheIntegrationInitializer;
-import org.manazeak.manazeak.util.database.transaction.AutonomousTransactionManager;
+import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
@@ -22,15 +20,12 @@ import java.util.concurrent.*;
  * Integrate the data contains in the track tags into the database.
  */
 @Component
-@Slf4j
 @RequiredArgsConstructor
 public class LibraryIntegrationManager {
 
     private final CacheManager cacheManager;
     private final IntegrationBufferManager integrationBufferManager;
-    private final EntityManager entityManager;
     private final CacheIntegrationInitializer cacheIntegrationInitializer;
-    private final AutonomousTransactionManager autonomousTransactionManager;
     /**
      * The number of artist folder that will be integrated by thread.
      */
@@ -44,87 +39,48 @@ public class LibraryIntegrationManager {
      * @param artists The list of folder containing artists.
      */
     public void integrateScannedLibrary(List<ScannedArtistDto> artists) {
-        // Clearing all the data contained in the caches.
-        clearAllIntegrationCaches();
-        // Adding the data needed to complete the integration.
-        cacheIntegrationInitializer.initCacheIntegration();
-
-        // Creating the task executor.
-        try (final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            CompletionService<List<ExtractedBandDto>> completionService = new ExecutorCompletionService<>(executor);
-            int startIndex = 0;
-            int numberOfPackage = 1;
-            int totalNumberOfPackages = (int) Math.ceil((double) artists.size() / bufferSize);
-            // Splitting the list in multiple lists.
-            for (int endIndex = bufferSize; endIndex <= artists.size(); endIndex += bufferSize) {
-                // Launch the integration of the sub element of the list.
-                completionService.submit(launchArtistFoldersIntegration(artists.subList(startIndex, endIndex), numberOfPackage, totalNumberOfPackages));
-                startIndex = endIndex;
-                numberOfPackage++;
-            }
-
-            // Checking if the is any artists left in the integration buffer not processed.
-            if (startIndex < artists.size()) {
-                // There is some artist not processed.
-                completionService.submit(launchArtistFoldersIntegration(artists.subList(startIndex, artists.size()), numberOfPackage, totalNumberOfPackages));
-            }
-            // No more job accepted.
-            executor.shutdown();
-
-            // Waiting for each thread to finish and complete the process in a synchronous way.
-            processThreadResults(completionService, totalNumberOfPackages);
+        if (bufferSize <= 0) {
+            throw new MzkRuntimeException("app.bufferLength must be positive");
         }
-        // Flushing all the modification of the database.
-        entityManager.flush();
         clearAllIntegrationCaches();
-    }
-
-    /**
-     * Process the threads results synchronously when the process is finished.
-     *
-     * @param completionService The service giving the threads results.
-     * @param numberOfPackages  The number of packages done for the track integration.
-     */
-    private void processThreadResults(@NonNull final CompletionService<List<ExtractedBandDto>> completionService, final int numberOfPackages) {
-        for (int i = 0; i < numberOfPackages; ++i) {
-            final int finalI = i;
-            // Creating transaction for each insert in the database.
-            autonomousTransactionManager.runInTransaction(() -> {
-                try {
-                    log.info("Waiting for the next tag extraction thread to finish.");
-                    // Launch the integration of the artist data.
-                    integrationBufferManager.integrateBuffer(completionService.take().get(), finalI, numberOfPackages);
-                } catch (ExecutionException e) {
-                    log.error("Error while integrating the scanned track results into the database.", e);
-                } catch (InterruptedException e) {
-                    log.error("The thread has been interrupted, this is not normal.", e);
-                    Thread.currentThread().interrupt();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            cacheIntegrationInitializer.initCacheIntegration();
+            var results = new ExecutorCompletionService<List<ExtractedBandDto>>(executor);
+            int packages = Math.ceilDiv(artists.size(), bufferSize);
+            int submitted = 0;
+            for (int completed = 0; completed < packages; completed++) {
+                // Bound both open files and completed batches waiting for the database.
+                while (submitted < packages && submitted - completed < LibraryConstant.LIBRARY_SCAN_THREAD_NUMBER) {
+                    int start = submitted * bufferSize;
+                    var folders = artists.subList(start, Math.min(artists.size(), start + bufferSize));
+                    results.submit(() -> extractFolders(folders));
+                    submitted++;
                 }
-            });
+                // Only extraction is parallel. All writes participate in the caller's transaction.
+                var bands = results.take().get();
+                if (!bands.isEmpty()) {
+                    integrationBufferManager.integrateBuffer(bands, completed, packages);
+                }
+            }
+        } catch (ExecutionException e) {
+            throw new MzkRuntimeException("Library extraction failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MzkRuntimeException("Library extraction interrupted", e);
+        } finally {
+            clearAllIntegrationCaches();
         }
     }
 
-    /**
-     * Launch the integration process for a list of artists.
-     *
-     * @param artistFolders A list of artists folder to process.
-     * @return The runnable to launch the integration into the thread pool.
-     */
-    private Callable<List<ExtractedBandDto>> launchArtistFoldersIntegration(final List<ScannedArtistDto> artistFolders,
-                                                                            final int currentPackageNumber, final int totalPackageNumber) {
-        return () -> {
-            log.info("Processing the {} / {} package.", currentPackageNumber, totalPackageNumber);
-
-            // Launch the tag extraction of the artist.
-            List<ExtractedBandDto> bands = new ArrayList<>();
-            log.info("Starting the extraction for the package  {}/{}.", currentPackageNumber, totalPackageNumber);
-            for (ScannedArtistDto artistFolder : artistFolders) {
-                bands.add(ArtistFolderExtractorHelper.extractArtistFolder(artistFolder));
+    private List<ExtractedBandDto> extractFolders(List<ScannedArtistDto> folders) {
+        List<ExtractedBandDto> bands = new ArrayList<>();
+        for (var folder : folders) {
+            var band = ArtistFolderExtractorHelper.extractArtistFolder(folder);
+            if (band != null) {
+                bands.add(band);
             }
-            log.info("Finished the tag extractions for the package {}/{}.", currentPackageNumber, totalPackageNumber);
-
-            return bands;
-        };
+        }
+        return bands;
     }
 
     /**

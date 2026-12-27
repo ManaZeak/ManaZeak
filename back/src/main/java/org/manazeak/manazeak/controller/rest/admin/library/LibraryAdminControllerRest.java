@@ -27,10 +27,10 @@ public class LibraryAdminControllerRest {
     private final MoodbarGenerationService moodbarGenerationService;
 
     /**
-     * Scan the library and wipe the old data of the library.
+     * Synchronize the library with the files on disk.
      */
     @Security(PrivilegeEnum.ADMV)
-    @GetMapping("admin/library/scan/")
+    @GetMapping({"admin/library/scan/", "admin/library/rescan/"})
     public KommunicatorDto launchLibraryScan() {
         // Launching the library scan, this is async; the response will be sent directly.
         libraryScanService.scanLibrary();

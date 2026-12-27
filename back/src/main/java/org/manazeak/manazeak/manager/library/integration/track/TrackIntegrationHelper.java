@@ -57,6 +57,9 @@ public class TrackIntegrationHelper {
         TrackIntegrationDto track = new TrackIntegrationDto();
         // Getting the id for the track
         track.setTitle(extractedTrack.getTitle());
+        track.setTrackId(extractedTrack.getTrackId());
+        track.setModifiedNanos(extractedTrack.getModifiedNanos());
+        track.setSize(extractedTrack.getSize());
         track.setDiscNumber(extractedTrack.getDiscNumber());
         track.setTrackNumber(extractedTrack.getTrackNumber());
         track.setIsrc(extractedTrack.getIrsc());

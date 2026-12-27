@@ -70,11 +70,6 @@ public class IntegrationBufferManager {
         log.info("Finished: merging the genres.");
 
         // Integrating the tracks into the database.
-        // Generating the track ids before their integration into the database.
-        log.info("Started: generating and associating the track ids.");
-        trackIntegrationManager.fillTrackIds(integrationContainer.getTrackIntegrationHelper().getTracksByLocation());
-        log.info("Finished: generating and associating the track ids.");
-
         log.info("Starting: merging the tracks.");
         trackIntegrationManager.mergeTracksIntoDatabase(new ArrayList<>(integrationContainer.getTrackIntegrationHelper().getTracksByLocation().values()));
         log.info("Finished: merging the tracks.");

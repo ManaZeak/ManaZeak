@@ -34,19 +34,21 @@ public class AlbumIntegrationUpsertSetter implements BatchPreparedStatementSette
         // Setting the data on the prepared statement.
         ps.setLong(1, currentAlbum.getAlbumId());
         ps.setString(2, currentAlbum.getTitle());
-        ps.setInt(3, currentAlbum.getTotalTrack());
+        ps.setInt(3, currentAlbum.getTotalTrack() == null ? 0 : currentAlbum.getTotalTrack());
         ps.setInt(4, currentAlbum.getReleaseYear());
         ps.setTimestamp(5, DateUtil.getTimeStamp(currentAlbum.getReleaseDate()));
         ps.setString(6, currentAlbum.getCatalogNumber());
         ps.setString(7, currentAlbum.getEanUpn());
         ps.setDouble(8, currentAlbum.getDuration());
-        ps.setInt(9, currentAlbum.getDiskTotal());
+        ps.setInt(9, currentAlbum.getDiskTotal() == null ? 0 : currentAlbum.getDiskTotal());
         ps.setLong(10, currentAlbum.getCompilationTypeId());
         ps.setLong(11, cacheAccessManager.getLongValue(CacheEnum.LABEL_ID_BY_NAME, currentAlbum.getLabel()));
         ps.setLong(12, cacheAccessManager.getLongValue(CacheEnum.ARTIST_ID_BY_NAME, currentAlbum.getArtist()));
         ps.setTimestamp(13, DateUtil.getTimeStamp(currentAlbum.getStartRecordingDate()));
         ps.setTimestamp(14, DateUtil.getTimeStamp(currentAlbum.getEndRecordingDate()));
         ps.setString(15, currentAlbum.getLocation());
+        ps.setBoolean(16, currentAlbum.getTotalTrack() == null);
+        ps.setBoolean(17, currentAlbum.getDiskTotal() == null);
     }
 
     @Override

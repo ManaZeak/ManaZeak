@@ -1,108 +1,101 @@
 package org.manazeak.manazeak.manager.library;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.manazeak.manazeak.annotations.TransactionalWithRollback;
 import org.manazeak.manazeak.constant.library.LibraryConstant;
-import org.manazeak.manazeak.daos.track.ArtistDAO;
+import org.manazeak.manazeak.constant.library.ScanStepEnum;
+import org.manazeak.manazeak.daos.library.integration.track.TrackIntegrationDAO;
+import org.manazeak.manazeak.entity.dto.library.scan.IndexedTrack;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
-import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
-import org.manazeak.manazeak.entity.track.Artist;
+import org.manazeak.manazeak.exception.MzkRuntimeException;
+import org.manazeak.manazeak.manager.library.integration.LibraryIntegrationManager;
+import org.manazeak.manazeak.manager.library.integration.random.RandomInitializationManager;
+import org.manazeak.manazeak.manager.library.status.LibraryScanStatusManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Map;
 
-/**
- * Permit the scan of the music library.
- */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class LibraryScanManager {
 
-    private final ArtistDAO artistDAO;
+    private final TrackIntegrationDAO trackDAO;
+    private final LibraryIntegrationManager integrationManager;
+    private final LibraryScanStatusManager statusManager;
+    private final RandomInitializationManager randomManager;
 
-    /**
-     * Scan the library folder to find the tracks of the library.
-     *
-     * @return The list of scanned artists.
-     * @throws IOException Error during the walk.
-     */
     public LibraryScanResultDto scanLibraryFolder() throws IOException {
-        // The path of the music library that will be scanned.
-        Path libPath = LibraryConstant.LIBRARY_PATH;
-        // Creating the FileVisitor that will collect the tracks.
+        Path root = LibraryConstant.LIBRARY_PATH.toAbsolutePath().normalize();
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Library directory unavailable: " + root);
+        }
         AudioFileVisitor visitor = new AudioFileVisitor();
-        // Launch the file walk.
-        Files.walkFileTree(libPath, visitor);
-        // Getting the scanned artist.
+        Files.walkFileTree(root, visitor);
         return new LibraryScanResultDto(visitor.getArtists(), visitor.getCoverPaths(), visitor.getTotalScannedTrack());
     }
 
     /**
-     * Remove all the artists that are not updated for the rescan.
-     *
-     * @param artists The list of artists to filter.
-     * @return The list of the artist to add or update into the library.
+     * Reconcile a complete inventory in one transaction. Consume every observed path before
+     * parsing tags, so an unreadable file can never become a deletion candidate.
      */
-    public List<ScannedArtistDto> removeArtistNotUpdated(List<ScannedArtistDto> artists) {
-        // Creating the artist buffer.
-        Map<String, ScannedArtistDto> artistBatch = new HashMap<>();
-        // Creating the output list.
-        List<ScannedArtistDto> artistsToUpdate = new ArrayList<>();
-        int elementCounter = 0;
+    @TransactionalWithRollback
+    @CacheEvict(value = {"all_artists_view", "detail_genre_view"}, allEntries = true, condition = "#result")
+    public boolean synchronizeLibrary(LibraryScanResultDto inventory) {
+        Map<String, IndexedTrack> missing = trackDAO.loadTrackIndex();
+        if (inventory.getTotalScannedTracks() == 0 && !missing.isEmpty()) {
+            throw new MzkRuntimeException("No audio files found. Check the library mount before scanning again.");
+        }
 
-        // Iterating over the artists
-        for (ScannedArtistDto artist : artists) {
-            // Adding the scanned artist to the map.
-            artistBatch.put(artist.getArtistPath().toString(), artist);
-            elementCounter++;
-            // If the buffer is full, requesting the database.
-            if (elementCounter > LibraryConstant.SCAN_BUFFER_SIZE) {
-                // Adding the artists to the exit list.
-                artistsToUpdate.addAll(compareWithDataBaseArtists(artistBatch));
-                // Clearing the map and resetting the counter
-                elementCounter = 0;
-                artistBatch.clear();
+        int changed = retainChanges(inventory, missing);
+        statusManager.setNumberTrackScanned(changed);
+        log.info("Found {} tracks, {} new or modified and {} missing", inventory.getTotalScannedTracks(), changed, missing.size());
+        if (changed == 0 && missing.isEmpty()) {
+            return false;
+        }
+
+        statusManager.setCurrentStep(ScanStepEnum.INTEGRATION);
+        if (changed > 0) {
+            integrationManager.integrateScannedLibrary(inventory.getArtists());
+        }
+        if (!missing.isEmpty()) {
+            // Recheck candidates after extraction. An inaccessible or reappearing file is not a deletion.
+            Path root = LibraryConstant.LIBRARY_PATH.toAbsolutePath().normalize();
+            for (String location : missing.keySet()) {
+                Path path = Path.of(location).normalize();
+                if (!path.startsWith(root) || !Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new MzkRuntimeException("Cannot confirm missing track: " + location);
+                }
             }
+            trackDAO.removeMissingTracks(missing.values().stream().map(IndexedTrack::id).toList());
         }
-
-        // If there is any artist left in the buffer, we process them
-        if (elementCounter != 0) {
-            artistsToUpdate.addAll(compareWithDataBaseArtists(artistBatch));
-        }
-
-        return artistsToUpdate;
+        randomManager.initRandomTables();
+        return true;
     }
 
-    /**
-     * Getting the artist from the database and comparing
-     *
-     * @param artists The map of artists linked to their location.
-     * @return The list of the artists filtered.
-     */
-    private List<ScannedArtistDto> compareWithDataBaseArtists(Map<String, ScannedArtistDto> artists) {
-        // Getting the location of the artists to get.
-        Set<String> locations = artists.keySet();
-        // Getting the locations to get in the database
-        List<Artist> bands = artistDAO.getArtistByLocations(locations);
-
-        // Creating the result list containing the artists that must be updated.
-        List<ScannedArtistDto> artistsToUpdate = new ArrayList<>();
-        for (Artist artist : bands) {
-            ScannedArtistDto scannedArtist = artists.get(artist.getLocation());
-            // Checking if the last modification date of the artist.
-            if (scannedArtist.getLastModificationDate().isAfter(artist.getLastModificationDate())) {
-                // The artist must be updated
-                artistsToUpdate.add(scannedArtist);
-                // Removing from the artist from the map
-                artists.remove(artist.getLocation());
+    private int retainChanges(LibraryScanResultDto inventory, Map<String, IndexedTrack> missing) {
+        int changed = 0;
+        for (var artist : inventory.getArtists()) {
+            for (var album : artist.getAlbums()) {
+                album.getTracks().removeIf(file -> {
+                    IndexedTrack indexed = missing.remove(file.getTrackPath().toString());
+                    if (indexed == null) {
+                        return false;
+                    }
+                    file.setTrackId(indexed.id());
+                    return indexed.matches(file);
+                });
+                changed += album.getTracks().size();
             }
+            artist.getAlbums().removeIf(album -> album.getTracks().isEmpty());
         }
-
-        // The bands that still are in the map were not found in the database, we must add them.
-        artistsToUpdate.addAll(artists.values());
-
-        return artistsToUpdate;
+        inventory.getArtists().removeIf(artist -> artist.getAlbums().isEmpty());
+        return changed;
     }
 }

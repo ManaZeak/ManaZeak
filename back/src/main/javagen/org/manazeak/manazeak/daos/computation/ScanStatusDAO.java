@@ -33,9 +33,12 @@ public interface ScanStatusDAO extends CrudRepository<ScanStatus, Long> {
                 st.startTime
             ) from ScanStatus st
             join st.scanStep step
-            where st.isActive
+            where st.isActive or (step.scanStepId = :failedStep
+                and st.startTime = (select max(s.startTime) from ScanStatus s))
+            order by st.isActive desc, st.startTime desc
+            limit 1
             """)
-    ScanStatusDto getCurrentScanStatus();
+    ScanStatusDto getCurrentScanStatus(Long failedStep);
 
 }
 // STOP GENERATION -> Comment used to prevent generator from generate the file again, DO NOT REMOVE IT

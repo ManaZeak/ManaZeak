@@ -2,11 +2,14 @@ package org.manazeak.manazeak.manager.library.integration.artist;
 
 import org.manazeak.manazeak.entity.dto.audio.AudioFileContainerDto;
 import org.manazeak.manazeak.entity.dto.library.scan.*;
+import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.exception.MzkTagException;
 import org.manazeak.manazeak.util.audio.tag.TagReaderUtil;
 import org.manazeak.manazeak.util.audio.tag.TrackTagMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.time.format.DateTimeParseException;
 
 /**
  * Extract all the tags contained in the track of the folder of an artist folder.
@@ -89,8 +92,10 @@ public final class ArtistFolderExtractorHelper {
             // Mapping the container with the extracted objects.
             ExtractedTrackDto track = TrackTagMapper.mapExtractedTrackToObjects(fileContainer, album, band);
             track.setMp3(scannedTrack.isMp3());
+            track.setTrackId(scannedTrack.getTrackId());
+            track.setModifiedNanos(scannedTrack.getModifiedNanos());
             return track;
-        } catch (MzkTagException e) {
+        } catch (MzkTagException | NumberFormatException | DateTimeParseException | MzkRuntimeException e) {
             LOG.warn("Error during the extraction of the track tag : {}", scannedTrack.getTrackPath(), e);
         }
         return null;

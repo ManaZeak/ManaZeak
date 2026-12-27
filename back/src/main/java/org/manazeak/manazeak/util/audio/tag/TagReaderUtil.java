@@ -60,6 +60,9 @@ public final class TagReaderUtil {
     public static AudioFileContainerDto extractTagFromAudioFile(Path audioFilePath) throws MzkTagException {
         // Reading the information from the track tag.
         AudioFile audioFile = getFileTag(audioFilePath);
+        if (audioFile.getTag() == null || audioFile.getAudioHeader() == null) {
+            throw new MzkTagException("Missing audio header or tags", "error.tag.reading", audioFilePath.toString());
+        }
         // Extract the tag from the headers of the audio file.
         AudioFileContainerDto container = extractAudioHeaderInformation(audioFile);
         // Extract the information from the tag of the file.
@@ -201,6 +204,9 @@ public final class TagReaderUtil {
         container.setPerformer(flacTag.getFirst(FieldKey.PERFORMER).trim());
         // Getting the release date of the track.
         container.setReleaseDate(flacTag.getFirst(FieldsTagEnum.RELEASEDATE.name()).trim());
+        if (container.getReleaseDate().isEmpty()) {
+            container.setReleaseDate(flacTag.getFirst("ORIGINALDATE").trim());
+        }
         container.setLabel(flacTag.getFirst(FieldKey.RECORD_LABEL).trim());
         container.setProducer(flacTag.getFirst(FieldKey.PRODUCER).trim());
         // Getting the catalog number, the ean/upn and the catalog number.

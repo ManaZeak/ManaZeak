@@ -97,6 +97,9 @@ public class AudioFileVisitor implements FileVisitor<Path> {
     public FileVisitResult visitFile(Path path, BasicFileAttributes basicFileAttributes) {
         // Adding the track to the current album
         if (FileUtil.isAudioFileByExtension(path)) {
+            if (currentAlbumFolder == null) {
+                throw new MzkRuntimeException("Expected an artist and album directory for " + path);
+            }
             // Create the track with the information of the file.
             ScannedTrackDto track = new ScannedTrackDto(path, basicFileAttributes, FileUtil.isFileMp3(path));
             // Adding the track to the album.
@@ -131,7 +134,10 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @return The status of the visit.
      */
     @Override
-    public FileVisitResult postVisitDirectory(Path path, IOException e) {
+    public FileVisitResult postVisitDirectory(Path path, IOException e) throws IOException {
+        if (e != null) {
+            throw e;
+        }
         // Test if we are exiting the album folder.
         if (currentAlbumFolder != null) {
             // Adding the album to the current artist.

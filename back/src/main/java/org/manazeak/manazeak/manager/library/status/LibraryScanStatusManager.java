@@ -75,9 +75,10 @@ public class LibraryScanStatusManager {
     /**
      * Set the library as not active and put the end time.
      */
-    public void endLibraryScan() {
+    public void endLibraryScan(ScanStepEnum outcome) {
         autonomousTransactionManager.runInTransaction(() -> {
             ScanStatus status = getActiveScanStatus();
+            status.setScanStep(scanStepDAO.findById(outcome.getStepId()).orElseThrow());
             status.setEndTime(LocalDateTime.now());
             status.setIsActive(false);
 

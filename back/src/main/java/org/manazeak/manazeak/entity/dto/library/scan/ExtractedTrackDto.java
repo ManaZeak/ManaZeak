@@ -13,6 +13,8 @@ import java.util.List;
 public class ExtractedTrackDto {
 
     private String location;
+    private Long trackId;
+    private long modifiedNanos;
     private String title;
 
     private List<String> artists = new ArrayList<>();

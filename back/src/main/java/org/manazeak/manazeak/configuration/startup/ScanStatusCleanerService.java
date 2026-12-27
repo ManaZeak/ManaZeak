@@ -3,6 +3,7 @@ package org.manazeak.manazeak.configuration.startup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.annotations.TransactionalWithRollback;
+import org.manazeak.manazeak.constant.library.ScanStepEnum;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.status.LibraryScanStatusManager;
 import org.springframework.beans.factory.InitializingBean;
@@ -22,7 +23,7 @@ public class ScanStatusCleanerService implements InitializingBean {
     @Override
     public void afterPropertiesSet() {
         try {
-            scanStatusManager.endLibraryScan();
+            scanStatusManager.endLibraryScan(ScanStepEnum.FAILED);
         } catch (MzkRuntimeException e) {
             log.info("No scan where cleaned at the startup.");
         }

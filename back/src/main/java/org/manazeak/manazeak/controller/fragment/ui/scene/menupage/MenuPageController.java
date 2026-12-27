@@ -23,11 +23,19 @@ public class MenuPageController {
     @Security(PrivilegeEnum.PLAY)
     @GetMapping("/menupage/")
     public String getMenuPage(Model model) {
-        // Putting a boolean to display the admin page.
-        model.addAttribute("isAdmin", SecurityUtil.currentUserHasPrivilege(PrivilegeEnum.ADMV));
-        // Displaying the scan status of the library.
-        model.addAttribute("scanStatus", libraryScanStatusService.getLibraryScanStatus());
-        model.addAttribute("totalSteps", ScanStepEnum.values().length);
+        boolean isAdmin = SecurityUtil.currentUserHasPrivilege(PrivilegeEnum.ADMV);
+        model.addAttribute("isAdmin", isAdmin);
+        var status = libraryScanStatusService.getLibraryScanStatus();
+        if (status != null) {
+            boolean failed = ScanStepEnum.FAILED.getStepId().equals(status.stepNumber());
+            if (!failed || isAdmin) {
+                model.addAttribute("scanStatus", status);
+            }
+            if (!failed) {
+                model.addAttribute("currentStep", ScanStepEnum.progress(status.stepNumber()));
+                model.addAttribute("totalSteps", ScanStepEnum.TOTAL_STEPS);
+            }
+        }
         return UiFragmentEnum.MENU_PAGE.getPage();
     }
 }

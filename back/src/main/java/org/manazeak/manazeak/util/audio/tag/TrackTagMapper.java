@@ -1,22 +1,18 @@
 package org.manazeak.manazeak.util.audio.tag;
 
+import org.manazeak.manazeak.constant.tag.CompilationTypeEnum;
 import org.manazeak.manazeak.entity.dto.audio.AudioFileContainerDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedTrackDto;
+import org.manazeak.manazeak.exception.MzkTagException;
 import org.manazeak.manazeak.util.CastUtil;
 import org.manazeak.manazeak.util.DateUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.time.format.DateTimeParseException;
 
 /**
  * Map the track fields into the different objects.
  */
 public final class TrackTagMapper {
-
-    private static final Logger LOG = LoggerFactory.getLogger(TrackTagMapper.class);
 
     private TrackTagMapper() {
 
@@ -33,21 +29,19 @@ public final class TrackTagMapper {
     public static ExtractedTrackDto mapExtractedTrackToObjects(
             AudioFileContainerDto fileContainer,
             ExtractedAlbumDto album,
-            ExtractedBandDto band) {
-        // Getting the information of the band.
-        if (band.getName() == null) {
-            band.setName(fileContainer.getAlbumArtist());
+            ExtractedBandDto band) throws MzkTagException {
+        // Reject incomplete tracks before they can supply shared album or artist metadata.
+        ExtractedTrackDto track = new ExtractedTrackDto();
+        fillTrackInformation(fileContainer, track);
+        if (track.getDiscNumber() == null || track.getTrackNumber() == null) {
+            throw new MzkTagException("Missing disc or track number", "error.tag.reading", track.getLocation());
         }
-
-        // Getting the information about the album
         if (album.getTitle() == null) {
             fillAlbumInformation(fileContainer, album);
         }
-
-        // Getting the information about the track
-        ExtractedTrackDto track = new ExtractedTrackDto();
-        fillTrackInformation(fileContainer, track);
-
+        if (band.getName() == null) {
+            band.setName(fileContainer.getAlbumArtist());
+        }
         return track;
     }
 
@@ -57,17 +51,11 @@ public final class TrackTagMapper {
      * @param fileContainer the information about information
      * @param album         The information about the album.
      */
-    private static void fillAlbumInformation(AudioFileContainerDto fileContainer, ExtractedAlbumDto album) {
-        album.setTitle(fileContainer.getAlbum());
+    private static void fillAlbumInformation(AudioFileContainerDto fileContainer, ExtractedAlbumDto album) throws MzkTagException {
         album.setDiscTotal(CastUtil.castStringToInt(fileContainer.getDiskTotal()));
         album.setLabel(fileContainer.getLabel());
         album.setYear(fileContainer.getDate());
-        try {
-            album.setReleaseDate(DateUtil.parseString(fileContainer.getReleaseDate(), DateUtil.US_DATE_FORMATTER));
-        } catch (DateTimeParseException e) {
-            LOG.warn("The release date : '{}' of the track {} - {} couldn't be parsed.",
-                    fileContainer.getReleaseDate(), fileContainer.getAlbumArtist(), fileContainer.getTitle(), e);
-        }
+        album.setReleaseDate(DateUtil.parseString(fileContainer.getReleaseDate(), DateUtil.US_DATE_FORMATTER));
         album.setTrackTotal(CastUtil.castStringToInt(fileContainer.getTrackTotal()));
         album.setEanUpn(fileContainer.getEanUpn());
         album.setCatalogNumber(fileContainer.getCatalogNumber());
@@ -76,6 +64,12 @@ public final class TrackTagMapper {
         album.setStartRecordingDate(fileContainer.getStartRecordingDate());
         album.setEndRecordingDate(fileContainer.getEndRecordingDate());
         album.setCompilationCode(CastUtil.castStringToInt(fileContainer.getCompilation()));
+        if (album.getReleaseDate() == null
+                || CastUtil.castStringToInt(album.getYear()) == null
+                || CompilationTypeEnum.getCompilationByCode(album.getCompilationCode()) == null) {
+            throw new MzkTagException("Incomplete album tags", "error.tag.reading", fileContainer.getFileLocation());
+        }
+        album.setTitle(fileContainer.getAlbum());
     }
 
     /**

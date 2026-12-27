@@ -11,6 +11,8 @@ import java.util.Set;
 public class TrackIntegrationDto {
 
     private Long trackId;
+    private long modifiedNanos;
+    private long size;
     private String title;
     private Integer discNumber;
     private Integer trackNumber;

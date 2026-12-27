@@ -27,7 +27,7 @@ public interface AlbumDAO extends CrudRepository<Album, Long> {
      * @param albumLocations The list of the locations of the albums.
      * @return The album title linked to the album ID.
      */
-    @Query("select location as albumLocation, albumId from Album where location in (:albumLocations)")
+    @Query("select location as albumLocation, albumId as albumId from Album where location in (:albumLocations)")
     List<AlbumLinkerProjection> getAlbumsByLocations(@Param("albumLocations") Collection<String> albumLocations);
 
     /**
