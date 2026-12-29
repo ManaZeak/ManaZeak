@@ -13,6 +13,7 @@ import java.util.List;
 public class ExtractedTrackDto {
 
     private final TrackFileInfo fileInfo;
+
     private String title;
 
     private List<String> artists = new ArrayList<>();

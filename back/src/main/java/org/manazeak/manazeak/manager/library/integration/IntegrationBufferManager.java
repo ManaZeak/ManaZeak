@@ -12,6 +12,7 @@ import org.manazeak.manazeak.manager.cache.CacheAccessManager;
 import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegrationManager;
 import org.manazeak.manazeak.manager.library.integration.cache.CacheIntegrationInitializer;
 import org.manazeak.manazeak.manager.library.integration.track.TrackIntegrationManager;
+import org.manazeak.manazeak.mapper.library.track.TrackIntegrationMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public class IntegrationBufferManager {
     private final AlbumIntegrationDAO albumIntegrationDAO;
     private final GenreIntegrationDAO genreIntegrationDAO;
     private final TrackIntegrationManager trackIntegrationManager;
+    private final TrackIntegrationMapper trackMapper;
 
     /**
      * Merges one batch of extracted tags into the database. Serializing access to the
@@ -88,7 +90,7 @@ public class IntegrationBufferManager {
      * @return An object containing all the entities that must be inserted.
      */
     public LibraryIntegrationContainer launchTagDtoConversion(List<ExtractedBandDto> bands) {
-        LibraryIntegrationContainer integrationHelper = new LibraryIntegrationContainer(cacheAccessManager);
+        LibraryIntegrationContainer integrationHelper = new LibraryIntegrationContainer(cacheAccessManager, trackMapper);
 
         // Iterating over the objects of the buffer to create the object to be inserted into the database.
         for (ExtractedBandDto band : bands) {
