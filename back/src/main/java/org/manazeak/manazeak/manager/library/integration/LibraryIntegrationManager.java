@@ -27,6 +27,7 @@ import java.util.concurrent.Executors;
 @RequiredArgsConstructor
 public class LibraryIntegrationManager {
 
+    private final ArtistFolderExtractorHelper artistFolderExtractorHelper;
     private final CacheManager cacheManager;
     private final IntegrationBufferManager integrationBufferManager;
     private final CacheIntegrationInitializer cacheIntegrationInitializer;
@@ -91,7 +92,7 @@ public class LibraryIntegrationManager {
     private List<ExtractedBandDto> extractFolders(List<ScannedArtistDto> folders) {
         List<ExtractedBandDto> bands = new ArrayList<>();
         for (ScannedArtistDto folder : folders) {
-            ExtractedBandDto band = ArtistFolderExtractorHelper.extractArtistFolder(folder);
+            ExtractedBandDto band = artistFolderExtractorHelper.extractArtistFolder(folder);
             if (band != null) {
                 bands.add(band);
             }

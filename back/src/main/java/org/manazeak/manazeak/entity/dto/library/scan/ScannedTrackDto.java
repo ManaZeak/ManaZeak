@@ -14,17 +14,11 @@ import java.util.concurrent.TimeUnit;
 @Data
 public class ScannedTrackDto {
 
-    private final Path trackPath;
-    private final long modifiedNanos;
-    private final long size;
-    /** Existing catalogue ID assigned during path comparison, or {@code null} for a new file. */
-    private Long trackId;
+    private TrackFileInfo fileInfo;
 
     private final LocalDateTime lastModificationDate;
 
     private final LocalDateTime creationDate;
-
-    private final boolean isMp3;
 
     /**
      * Captures the timestamp at filesystem precision for change detection. Folder dates
@@ -35,12 +29,10 @@ public class ScannedTrackDto {
      * @param isMp3          whether the file has an MP3 extension
      */
     public ScannedTrackDto(Path trackPath, BasicFileAttributes fileAttributes, boolean isMp3) {
-        this.trackPath = trackPath;
-        this.modifiedNanos = fileAttributes.lastModifiedTime().to(TimeUnit.NANOSECONDS);
-        this.size = fileAttributes.size();
+        this.fileInfo = new TrackFileInfo(trackPath, fileAttributes.lastModifiedTime().to(TimeUnit.NANOSECONDS),
+                fileAttributes.size(), isMp3, null);
         this.lastModificationDate = DateUtil.parseLocalDateTimeString(fileAttributes.lastModifiedTime().toMillis());
         this.creationDate = DateUtil.parseLocalDateTimeString(fileAttributes.creationTime().toMillis());
-        this.isMp3 = isMp3;
     }
 
     /**

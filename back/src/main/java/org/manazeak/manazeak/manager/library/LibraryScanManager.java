@@ -117,13 +117,16 @@ public class LibraryScanManager {
             for (ScannedAlbumDto album : artist.getAlbums()) {
                 album.getTracks().removeIf(file -> {
                     // An exact lookup keeps similarly named folders such as Air and Airbag independent.
-                    IndexedTrack indexed = missing.remove(file.getTrackPath().toString());
+                    IndexedTrack indexed = missing.remove(file.getFileInfo().location());
                     if (indexed == null) {
                         return false;
                     }
                     // Carry the existing ID through extraction so edits preserve playlist membership.
-                    file.setTrackId(indexed.id());
-                    return indexed.matches(file);
+                    if (indexed.matches(file.getFileInfo())) {
+                        return true;
+                    }
+                    file.setFileInfo(file.getFileInfo().withTrackId(indexed.id()));
+                    return false;
                 });
                 changed += album.getTracks().size();
             }

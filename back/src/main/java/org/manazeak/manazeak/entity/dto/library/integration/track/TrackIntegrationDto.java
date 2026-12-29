@@ -1,6 +1,8 @@
 package org.manazeak.manazeak.entity.dto.library.integration.track;
 
 import lombok.Data;
+import lombok.NonNull;
+import org.manazeak.manazeak.entity.dto.library.scan.TrackFileInfo;
 
 import java.util.Set;
 
@@ -10,15 +12,13 @@ import java.util.Set;
 @Data
 public class TrackIntegrationDto {
 
-    private Long trackId;
-    private long modifiedNanos;
-    private long size;
+    @NonNull
+    private TrackFileInfo fileInfo;
     private String title;
     private Integer discNumber;
     private Integer trackNumber;
     private String isrc;
     private String lyrics;
-    private String location;
     private Double bpm;
     private Double duration;
     private String opus;
@@ -34,9 +34,8 @@ public class TrackIntegrationDto {
     private Set<Long> arrangerIds;
     private Set<Long> genreIds;
     private Set<Long> keyIds;
-    private boolean isMp3;
 
-    public void addKeyId(Long keyId) {
-        keyIds.add(keyId);
+    public Long getTrackId() {
+        return fileInfo.trackId();
     }
 }

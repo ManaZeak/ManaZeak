@@ -16,8 +16,8 @@ public record IndexedTrack(long id, Long modifiedNanos, Long size) {
      * @param file file discovered at the same path
      * @return {@code true} only when both stored attributes are known and unchanged
      */
-    public boolean matches(ScannedTrackDto file) {
+    public boolean matches(TrackFileInfo file) {
         return modifiedNanos != null && size != null
-                && modifiedNanos == file.getModifiedNanos() && size == file.getSize();
+                && modifiedNanos == file.modifiedNanos() && size == file.size();
     }
 }

@@ -1,5 +1,6 @@
 package org.manazeak.manazeak.manager.library.integration.track;
 
+import lombok.Getter;
 import org.manazeak.manazeak.constant.cache.CacheEnum;
 import org.manazeak.manazeak.constant.file.FileExtensionEnum;
 import org.manazeak.manazeak.constant.library.moodbar.MoodbarSizeEnum;
@@ -20,7 +21,9 @@ import java.util.*;
  */
 public class TrackIntegrationHelper {
 
+    @Getter
     private final Map<String, TrackIntegrationDto> tracksByLocation = new HashMap<>();
+
     /**
      * The cache access object.
      */
@@ -36,7 +39,7 @@ public class TrackIntegrationHelper {
      * @param track The information of the track being integrated.
      */
     private static void setMoodbar(TrackIntegrationDto track) {
-        String moodbarMd5 = HashUtil.getMd5HashLower(track.getLocation());
+        String moodbarMd5 = HashUtil.getMd5HashLower(track.getFileInfo().location());
         // Checking the moodbar for each size, if one size doesn't exist, then no moodbar.
         for (MoodbarSizeEnum size : MoodbarSizeEnum.values()) {
             if (!Files.exists(MoodbarManager.getMoodbarLocation(moodbarMd5, size))) {
@@ -54,22 +57,16 @@ public class TrackIntegrationHelper {
      */
     public void extractTrack(ExtractedTrackDto extractedTrack, ExtractedAlbumDto extractedAlbum) {
         // Creating the new object and filling it.
-        TrackIntegrationDto track = new TrackIntegrationDto();
-        // Carry the scan result through to the upsert so a tag edit keeps its original track ID.
+        TrackIntegrationDto track = new TrackIntegrationDto(extractedTrack.getFileInfo());
         track.setTitle(extractedTrack.getTitle());
-        track.setTrackId(extractedTrack.getTrackId());
-        track.setModifiedNanos(extractedTrack.getModifiedNanos());
-        track.setSize(extractedTrack.getSize());
         track.setDiscNumber(extractedTrack.getDiscNumber());
         track.setTrackNumber(extractedTrack.getTrackNumber());
         track.setIsrc(extractedTrack.getIrsc());
         track.setLyrics(extractedTrack.getLyrics());
-        track.setLocation(extractedTrack.getLocation());
         track.setBpm(extractedTrack.getBpm());
         track.setDuration(extractedTrack.getDuration());
         track.setOpus(extractedTrack.getOpus());
         track.setSubtitle(extractedTrack.getSubtitle());
-        track.setMp3(extractedTrack.isMp3());
         // Getting the ID of the genre.
         track.setGenreIds(getElementIdsByNames(extractedTrack.getGenres(), CacheEnum.GENRE_ID_BY_NAME));
         track.setKeyIds(getElementIdsByNames(extractedTrack.getKeys(), CacheEnum.KEY_ID_BY_NAME));
@@ -82,7 +79,7 @@ public class TrackIntegrationHelper {
         // Getting the IDs of the artists.
         linkArtists(track, extractedTrack);
 
-        tracksByLocation.put(track.getLocation(), track);
+        tracksByLocation.put(track.getFileInfo().location(), track);
     }
 
     /**
@@ -148,7 +145,4 @@ public class TrackIntegrationHelper {
         return ids;
     }
 
-    public Map<String, TrackIntegrationDto> getTracksByLocation() {
-        return tracksByLocation;
-    }
 }

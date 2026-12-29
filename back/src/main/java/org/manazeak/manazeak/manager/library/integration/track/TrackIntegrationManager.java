@@ -32,7 +32,7 @@ public class TrackIntegrationManager {
         for (TrackIntegrationDto track : tracks) {
             if (track.getTrackId() == null) {
                 // Allocate an ID only when the scan found no match for this path.
-                track.setTrackId(PkIdProvider.singleton().getNewPkId(Track.class));
+                track.setFileInfo(track.getFileInfo().withTrackId(PkIdProvider.singleton().getNewPkId(Track.class)));
             } else {
                 existing.add(track.getTrackId());
             }

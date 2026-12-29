@@ -12,9 +12,7 @@ import java.util.List;
 @Data
 public class ExtractedTrackDto {
 
-    private String location;
-    private Long trackId;
-    private long modifiedNanos;
+    private final TrackFileInfo fileInfo;
     private String title;
 
     private List<String> artists = new ArrayList<>();
@@ -43,8 +41,6 @@ public class ExtractedTrackDto {
 
     private int sampleRate;
 
-    private long size;
-
     private double duration;
 
     private String lyrics;
@@ -58,7 +54,5 @@ public class ExtractedTrackDto {
     private String subtitle;
 
     private List<String> keys;
-
-    private boolean isMp3;
 
 }
