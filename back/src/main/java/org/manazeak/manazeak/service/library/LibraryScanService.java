@@ -1,6 +1,7 @@
 package org.manazeak.manazeak.service.library;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
@@ -16,6 +17,7 @@ import java.io.IOException;
  * Coordinates the asynchronous scan shared by the scan and rescan endpoints.
  * The first run imports the library. Later runs reuse the same process to update it.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LibraryScanService {
@@ -51,5 +53,6 @@ public class LibraryScanService {
             // Record the outcome separately so a rollback still leaves a visible failure.
             libraryScanStatusManager.endLibraryScan(outcome);
         }
+        log.info("Library scan completed.");
     }
 }

@@ -14,15 +14,14 @@ public final class ThreadUtils {
     }
 
     /**
-     * Wait for the executor to finish all thread contained.
+     * Wait for submitted tasks to finish after shutdown has been requested.
      *
-     * @param executor The executor service to wait.
+     * @param executor The executor to wait for.
+     * @param taskName The task description for diagnostics.
      */
     public static void awaitExecutorTermination(@NonNull final ExecutorService executor, @NonNull String taskName) {
-        // Checking if the executor is terminated.
-        if (!executor.isTerminated()) {
-            log.error("The executor must be terminated, otherwise this method will forever.");
-            throw new MzkRuntimeException("Executor is not terminated");
+        if (!executor.isShutdown()) {
+            throw new MzkRuntimeException("Call shutdown() before waiting for " + taskName);
         }
 
         // Waiting for the threads to finish.
