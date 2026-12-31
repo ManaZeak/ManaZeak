@@ -21,8 +21,8 @@
         </sonar.exclusions>
         <thumbnailator.version>0.4.21</thumbnailator.version>
         <guava.version>32.0.0-jre</guava.version>
-        <scrimage.version>4.6.11</scrimage.version>
-        <org.mapstruct.version>1.6.3</org.mapstruct.version>
+        <scrimage.version>4.7.0</scrimage.version>
+        <org.mapstruct.version>1.7.0</org.mapstruct.version>
     </properties>
 
     <dependencies>
@@ -266,7 +266,7 @@
                         <path>
                             <groupId>org.hibernate.orm</groupId>
                             <artifactId>hibernate-processor</artifactId>
-                            <version>7.4.15.Final</version>
+                            <version>7.4.18.Final</version>
                         </path>
                         <dependency>
                             <groupId>org.projectlombok</groupId>
