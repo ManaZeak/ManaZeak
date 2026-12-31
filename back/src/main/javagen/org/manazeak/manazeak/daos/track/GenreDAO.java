@@ -27,7 +27,7 @@ public interface GenreDAO extends CrudRepository<Genre, Long> {
      * @param genreNames The list of genre to select.
      * @return The genre found in the database that match.
      */
-    @Query("select genreId, name as genreName from Genre where name in :genreNames")
+    @Query("select genreId as genreId, name as genreName from Genre where name in :genreNames")
     List<GenreLinkerProjection> getGenreByNames(List<String> genreNames);
 
     @Query("""

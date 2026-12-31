@@ -1,6 +1,5 @@
 package org.manazeak.manazeak.daos.track;
 
-import org.manazeak.manazeak.entity.dto.library.integration.track.TrackLinkerProjection;
 import org.manazeak.manazeak.entity.dto.library.moodbar.MoodbarGenerationProjection;
 import org.manazeak.manazeak.entity.dto.library.moodbar.MoodbarImageGenerationProjection;
 import org.manazeak.manazeak.entity.dto.library.track.AlbumTrackDbInfoDto;
@@ -21,9 +20,6 @@ import java.util.List;
  * This file has been automatically generated
  */
 public interface TrackDAO extends CrudRepository<Track, Long> {
-
-    @Query("select location, trackId from Track where location in (:locations)")
-    List<TrackLinkerProjection> getTrackIdByLocation(@Param("locations") List<String> locations);
 
     /**
      * Fetch the tracks without moodbar.

@@ -1,86 +1,59 @@
 package org.manazeak.manazeak.service.library;
 
 import lombok.RequiredArgsConstructor;
-import org.manazeak.manazeak.annotations.TransactionalWithRollback;
+import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
-import org.manazeak.manazeak.daos.library.wiper.LibraryWiperDAO;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.LibraryScanManager;
-import org.manazeak.manazeak.manager.library.integration.LibraryIntegrationManager;
-import org.manazeak.manazeak.manager.library.integration.random.RandomInitializationManager;
 import org.manazeak.manazeak.manager.library.status.LibraryScanStatusManager;
 import org.manazeak.manazeak.manager.library.thumbnail.ThumbnailManager;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 
 /**
- * This service allows scanning the music library to get the information contained in the tracks.
+ * Coordinates the asynchronous library scan.
+ * The first run imports the library. Later runs reuse the same process to update it.
  */
+@Slf4j
 @Service
-@TransactionalWithRollback
 @RequiredArgsConstructor
 public class LibraryScanService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(LibraryScanService.class);
     private final LibraryScanManager libraryScanManager;
-    private final LibraryIntegrationManager libraryIntegrationManager;
-    private final RandomInitializationManager randomInitializationManager;
+    private final LibrarySynchronizationService synchronizationService;
     private final ThumbnailManager thumbnailManager;
     private final LibraryScanStatusManager libraryScanStatusManager;
-    private final LibraryWiperDAO libraryWiperDAO;
 
     /**
-     * Cleaning all the data contained in the library and importing all the tracks.
+     * Collects the complete file inventory before starting the database transaction.
+     * The scan stays active through thumbnail generation so another scan cannot start
+     * while the workers are still reading the newly committed catalogue.
+     *
+     * @throws MzkRuntimeException if a scan is already active or the inventory cannot be completed
      */
-    @CacheEvict({"all_artists_view", "detail_genre_view"}) // The library is rescanned, cleaning the caches.
     @Async
     public void scanLibrary() {
-        LOG.info("Starting the library scan.");
-        // Starting the library scan.
-        libraryScanStatusManager.startScan(false);
+        // Start outside the try block so a rejected request cannot end another scan in finally.
+        libraryScanStatusManager.startScan();
+        ScanStepEnum outcome = ScanStepEnum.FAILED;
         try {
-            libraryScanStatusManager.setCurrentStep(ScanStepEnum.CLEARING_LIBRARY);
-            // Cleaning the existing data.
-            libraryWiperDAO.wipeLibraryData();
-
-            // Scanning the library and collecting the results.
-            LOG.info("Starting the library FS scan.");
+            // A failed directory walk must never supply a partial list of tracks for deletion.
             libraryScanStatusManager.setCurrentStep(ScanStepEnum.ENUMERATING_FILES);
-            LibraryScanResultDto scanResult = libraryScanManager.scanLibraryFolder();
-            LOG.info("Ended the library FS scan.");
-
-            libraryScanStatusManager.setNumberTrackScanned(scanResult.getTotalScannedTracks());
-            LOG.info("There is {} track to scan.", scanResult.getTotalScannedTracks());
-
-            LOG.info("Starting the tracks integration.");
-            libraryScanStatusManager.setCurrentStep(ScanStepEnum.INTEGRATION);
-            // Extract the data contained in the tags of the tracks.
-            libraryIntegrationManager.integrateScannedLibrary(scanResult.getArtists());
-            LOG.info("Ending the track integration.");
-
-            LOG.info("Starting the thumbnails extraction.");
-            // Generating the thumbnail.
-            thumbnailManager.launchThumbnailGenerationDuringScan();
-            LOG.info("Ending the thumbnails extraction.");
-
-            // Init the random tables.
-            randomInitializationManager.initRandomTables();
-
-            // TODO : read the additional files containing information not present in the track tags.
-
-            libraryScanStatusManager.setCurrentStep(ScanStepEnum.DONE);
+            LibraryScanResultDto inventory = libraryScanManager.scanLibraryFolder();
+            // The thumbnail workers use other connections and must see committed tracks.
+            if (synchronizationService.synchronizeLibrary(inventory)) {
+                thumbnailManager.launchThumbnailGenerationDuringScan();
+            }
+            outcome = ScanStepEnum.DONE;
         } catch (IOException e) {
-            // TODO: save the error in a table to show it to a front user.
-            throw new MzkRuntimeException("File handling error during the scan", e);
+            throw new MzkRuntimeException("Incomplete library scan", e);
         } finally {
-            libraryScanStatusManager.endLibraryScan();
+            // Record the outcome separately so a rollback still leaves a visible failure.
+            libraryScanStatusManager.endLibraryScan(outcome);
         }
-
+        log.info("Library scan completed.");
     }
 }

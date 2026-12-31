@@ -7,8 +7,6 @@ import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
 import org.manazeak.manazeak.manager.library.LibraryScanManager;
 import org.manazeak.manazeak.manager.library.integration.artist.ArtistFolderExtractorHelper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
@@ -20,10 +18,11 @@ import java.util.List;
  */
 class TrackExtractorManagerTest extends AbstractManaZeakTest {
 
-    private static final Logger LOG = LoggerFactory.getLogger(TrackExtractorManagerTest.class);
-
     @Autowired
     private LibraryScanManager libraryScanManager;
+
+    @Autowired
+    private ArtistFolderExtractorHelper artistFolderExtractorHelper;
 
     @Test
     void testExtractionLibrary() throws IOException {
@@ -33,7 +32,7 @@ class TrackExtractorManagerTest extends AbstractManaZeakTest {
         // Extracting the tags of the scanned artist.
         List<ExtractedBandDto> bands = new ArrayList<>();
         for (ScannedArtistDto artistFolder : scannedArtists) {
-            bands.add(ArtistFolderExtractorHelper.extractArtistFolder(artistFolder));
+            bands.add(artistFolderExtractorHelper.extractArtistFolder(artistFolder));
         }
         // Checking the extracted data of the bands.
         TrackExtractorVerifHelper.checkExtractedBands(bands);

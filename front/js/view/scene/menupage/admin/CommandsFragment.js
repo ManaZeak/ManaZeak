@@ -18,57 +18,26 @@ class CommandsFragment {
 
 
   _fillAttributes() {
-    // Saving users and badge from template
-    const scanButton = this._target.querySelector('#scan-library');
-    this._evtIds.push(Evts.addEvent('click', scanButton, this._scanClicked));
+    const commands = this._target.querySelector('.commands-wrapper');
+    const bindCommand = (selector, url) => {
+      const button = commands.querySelector(selector);
+      const notify = response => {
+        const notification = response?.notifications?.[0];
+        if (notification?.type && notification.message) {
+          Notif.new(notification);
+        } else {
+          Notif.error({ title: button.textContent, message: commands.dataset.requestError });
+        }
+      };
+      this._evtIds.push(Evts.addEvent('click', button, () => {
+        mzk.kom.get(url).then(notify, notify);
+      }));
+    };
 
-    const regenThumbs = this._target.querySelector('#regen-thumbs');
-    this._evtIds.push(Evts.addEvent('click', regenThumbs, this._thumbsClicked));
-
-    const regenMoods = this._target.querySelector('#regen-moods');
-    this._evtIds.push(Evts.addEvent('click', regenMoods, this._moodsClicked));
-
-    const regenMoodsImages = this._target.querySelector('#regen-moods-image');
-    this._evtIds.push(Evts.addEvent('click', regenMoodsImages, this._moodsImageClicked));
-  }
-
-
-  _scanClicked() {
-    mzk.kom.get('/admin/library/scan/').then(response => {
-      response.notifications[0].type = response.notifications[0].severity;
-      Notif.new(response.notifications[0]);
-    }).catch(error => {
-      Notif.new(error.notifications[0]);
-    });
-  }
-
-
-  _thumbsClicked() {
-    mzk.kom.get('/admin/library/regenThumbs/').then(response => {
-      response.notifications[0].type = response.notifications[0].severity;
-      Notif.new(response.notifications[0]);
-    }).catch(() => {
-      Notif.new(error.notifications[0]);
-    });
-  }
-
-
-  _moodsClicked() {
-    mzk.kom.get('/admin/library/genMoods/').then(response => {
-      response.notifications[0].type = response.notifications[0].severity;
-      Notif.new(response.notifications[0]);
-    }).catch(() => {
-      Notif.new(error.notifications[0]);
-    });
-  }
-
-  _moodsImageClicked() {
-    mzk.kom.get('/admin/library/regenMoodImage/').then(response => {
-      response.notifications[0].type = response.notifications[0].severity;
-      Notif.new(response.notifications[0]);
-    }).catch(() => {
-      Notif.new(error.notifications[0]);
-    });
+    bindCommand('#scan-library', '/admin/library/scan/');
+    bindCommand('#regen-thumbs', '/admin/library/regenThumbs/');
+    bindCommand('#regen-moods', '/admin/library/genMoods/');
+    bindCommand('#regen-moods-image', '/admin/library/regenMoodImage/');
   }
 
 }

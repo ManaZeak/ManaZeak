@@ -1,5 +1,6 @@
 package org.manazeak.manazeak.manager.library.integration;
 
+import lombok.Getter;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedTrackDto;
@@ -9,11 +10,13 @@ import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegratio
 import org.manazeak.manazeak.manager.library.integration.genre.GenreIntegrationHelper;
 import org.manazeak.manazeak.manager.library.integration.label.LabelIntegrationHelper;
 import org.manazeak.manazeak.manager.library.integration.track.TrackIntegrationHelper;
+import org.manazeak.manazeak.mapper.library.track.TrackIntegrationMapper;
 
 /**
  * Contains and allows to convert the data contained that has been extracted from the tracks into the
  * object for the database.
  */
+@Getter
 public class LibraryIntegrationContainer {
 
     private final ArtistIntegrationHelper artistIntegrationHelper;
@@ -23,13 +26,14 @@ public class LibraryIntegrationContainer {
     private final LabelIntegrationHelper labelIntegrationHelper;
 
     private final TrackIntegrationHelper trackIntegrationHelper;
+
     private final GenreIntegrationHelper genreIntegrationHelper;
 
-    public LibraryIntegrationContainer(CacheAccessManager cacheAccessManager) {
+    public LibraryIntegrationContainer(CacheAccessManager cacheAccessManager, TrackIntegrationMapper trackMapper) {
         artistIntegrationHelper = new ArtistIntegrationHelper(cacheAccessManager);
         albumIntegrationHelper = new AlbumIntegrationHelper(cacheAccessManager);
         labelIntegrationHelper = new LabelIntegrationHelper(cacheAccessManager);
-        trackIntegrationHelper = new TrackIntegrationHelper(cacheAccessManager);
+        trackIntegrationHelper = new TrackIntegrationHelper(cacheAccessManager, trackMapper);
         genreIntegrationHelper = new GenreIntegrationHelper(cacheAccessManager);
     }
 
@@ -65,30 +69,5 @@ public class LibraryIntegrationContainer {
         // Adding the album information.
         albumIntegrationHelper.extractAlbum(album, band);
         labelIntegrationHelper.extractLabelFromAlbum(album);
-    }
-
-    /**
-     * Get the helper containing the artists.
-     *
-     * @return The helper for the artists integration.
-     */
-    public ArtistIntegrationHelper getArtistIntegrationHelper() {
-        return artistIntegrationHelper;
-    }
-
-    public AlbumIntegrationHelper getAlbumIntegrationHelper() {
-        return albumIntegrationHelper;
-    }
-
-    public LabelIntegrationHelper getLabelIntegrationHelper() {
-        return labelIntegrationHelper;
-    }
-
-    public TrackIntegrationHelper getTrackIntegrationHelper() {
-        return trackIntegrationHelper;
-    }
-
-    public GenreIntegrationHelper getGenreIntegrationHelper() {
-        return genreIntegrationHelper;
     }
 }

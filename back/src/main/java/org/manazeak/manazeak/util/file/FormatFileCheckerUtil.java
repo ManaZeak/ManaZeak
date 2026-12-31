@@ -45,6 +45,6 @@ public final class FormatFileCheckerUtil {
      */
     public static boolean isMp3File(Path file) {
         return FilenameUtils.getExtension(file.getFileName().toString())
-                .equals(FileExtensionEnum.MP3.getExtensionWithoutDot());
+                .equalsIgnoreCase(FileExtensionEnum.MP3.getExtensionWithoutDot());
     }
 }

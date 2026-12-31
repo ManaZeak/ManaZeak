@@ -101,8 +101,8 @@ public final class FileUtil {
         }
         // Getting the extension of the file
         String extension = FilenameUtils.getExtension(filePath.getFileName().toString());
-        return (extension.equals(FileExtensionEnum.FLAC.getExtensionWithoutDot())
-                || extension.equals(FileExtensionEnum.MP3.getExtensionWithoutDot()));
+        return (extension.equalsIgnoreCase(FileExtensionEnum.FLAC.getExtensionWithoutDot())
+                || extension.equalsIgnoreCase(FileExtensionEnum.MP3.getExtensionWithoutDot()));
     }
 
     /**
@@ -113,7 +113,7 @@ public final class FileUtil {
      */
     public static boolean isFileMp3(Path filePath) {
         String extension = FilenameUtils.getExtension(filePath.getFileName().toString());
-        return extension.equals(FileExtensionEnum.MP3.getExtensionWithoutDot());
+        return extension.equalsIgnoreCase(FileExtensionEnum.MP3.getExtensionWithoutDot());
     }
 
     /**
