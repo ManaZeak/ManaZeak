@@ -1,10 +1,10 @@
 package org.manazeak.manazeak.daos.track;
 
-import org.manazeak.manazeak.entity.dto.library.integration.track.TrackLinkerProjection;
 import org.manazeak.manazeak.entity.dto.library.moodbar.MoodbarGenerationProjection;
 import org.manazeak.manazeak.entity.dto.library.moodbar.MoodbarImageGenerationProjection;
-import org.manazeak.manazeak.entity.dto.library.scan.TrackLastModifiedDto;
+import org.manazeak.manazeak.entity.dto.library.track.AlbumTrackDbInfoDto;
 import org.manazeak.manazeak.entity.dto.library.track.TrackCompleteInfoDbDto;
+import org.manazeak.manazeak.entity.dto.library.track.TrackInfoDto;
 import org.manazeak.manazeak.entity.dto.library.track.TrackWithPartialPerformerDto;
 import org.manazeak.manazeak.entity.track.Track;
 import org.springframework.data.domain.Pageable;
@@ -20,9 +20,6 @@ import java.util.List;
  * This file has been automatically generated
  */
 public interface TrackDAO extends CrudRepository<Track, Long> {
-
-    @Query("select location as location, trackId as trackId from Track where location in (:locations)")
-    List<TrackLinkerProjection> getTrackIdByLocation(@Param("locations") List<String> locations);
 
     /**
      * Fetch the tracks without moodbar.
@@ -41,16 +38,6 @@ public interface TrackDAO extends CrudRepository<Track, Long> {
             order by trk.trackId
             """)
     List<MoodbarGenerationProjection> getTracksWithoutMoodbar(@Param("lastTrackId") Long lastTrackId, Pageable pageable);
-
-    @Query("""
-            select new org.manazeak.manazeak.entity.dto.library.scan.TrackLastModifiedDto(
-                trk.location,
-                trk.lastModified
-            )
-            from Track trk
-            where trk.location like :pathStartWith%
-            """)
-    List<TrackLastModifiedDto> getTrackPathStartWith(String pathStartWith);
 
     /**
      * Get all the tracks contained in the albums of an artist.
@@ -91,6 +78,31 @@ public interface TrackDAO extends CrudRepository<Track, Long> {
             order by trk.trackId
             """)
     List<MoodbarImageGenerationProjection> getAllMoodbars(@Param("lastTrackId") Long lastTrackId, Pageable pageable);
+
+    /**
+     * Getting the tracks of an album.
+     * S
+     *
+     * @param albumId The id of the album.
+     * @return The list of the tracks contained on the album.
+     */
+    @Query("""
+            select new org.manazeak.manazeak.entity.dto.library.track.AlbumTrackDbInfoDto(
+                trk.trackId,
+                trk.title,
+                trk.duration,
+                trk.mood,
+                perf.artistId,
+                perf.name,
+                perf.pictureFilename,
+                perf.isLabel
+            )
+            from Track trk
+            join trk.performerList perf
+            where trk.album.albumId = :albumId
+            order by trk.discNumber, trk.trackNumber
+            """)
+    List<AlbumTrackDbInfoDto> getMinimalTracksByAlbumId(@Param("albumId") Long albumId);
 
 
     @Query("""
@@ -140,5 +152,24 @@ public interface TrackDAO extends CrudRepository<Track, Long> {
             order by trk.discNumber, trk.trackNumber
             """)
     List<TrackCompleteInfoDbDto> getCompleteTrackInfoByAlbumId(@Param("albumId") Long albumId);
+
+    /**
+     * Get the track information given a genre.
+     *
+     * @param genreId The id of the genre to get in the database.
+     * @return The list of tracks corresponding to the genre.
+     */
+    @Query("""
+            select new org.manazeak.manazeak.entity.dto.library.track.TrackInfoDto(
+                trk.title,
+                trk.duration,
+                art.name
+            )
+            from Track trk
+            join trk.genreList genre
+            join trk.album.artist art
+            where genre.genreId = :genreId
+            """)
+    List<TrackInfoDto> getTrackInfoByGenreId(@Param("genreId") Long genreId);
 }
 // STOP GENERATION -> Comment used to prevent generator from generate the file again, DO NOT REMOVE IT

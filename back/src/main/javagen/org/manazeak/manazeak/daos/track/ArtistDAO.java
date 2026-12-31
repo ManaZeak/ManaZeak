@@ -13,7 +13,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Data Access Object for Artist using Spring CrudRepository interface
@@ -28,28 +27,8 @@ public interface ArtistDAO extends CrudRepository<Artist, Long> {
      * @param artistNames The list of the name of the artists.
      * @return The artist name linked to the artist ID.
      */
-    @Query("select artistId, name as artistName from Artist where name in :artistNames")
+    @Query("select artistId as artistId, name as artistName from Artist where name in :artistNames")
     List<ArtistLinkerProjection> getArtistByNames(@Param("artistNames") Collection<String> artistNames);
-
-    /**
-     * Get an artist by its name in the database.
-     *
-     * @param artistName The name of the artist.
-     * @return The identifier of the artist.
-     */
-    @Query("""
-            select artistId from Artist where name = :artistName
-            """)
-    Optional<Long> getArtistIdByArtistName(String artistName);
-
-    /**
-     * Get the artists by the locations.
-     *
-     * @param locations The locations of the bands.
-     * @return The bands corresponding to the locations.
-     */
-    @Query("SELECT a FROM Artist a WHERE a.location IN (:locations)")
-    List<Artist> getArtistByLocations(@Param("locations") Set<String> locations);
 
     /**
      * Get the detail about an artist except the band members.

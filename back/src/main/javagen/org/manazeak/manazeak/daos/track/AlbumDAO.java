@@ -27,7 +27,7 @@ public interface AlbumDAO extends CrudRepository<Album, Long> {
      * @param albumLocations The list of the locations of the albums.
      * @return The album title linked to the album ID.
      */
-    @Query("select location as albumLocation, albumId from Album where location in (:albumLocations)")
+    @Query("select location as albumLocation, albumId as albumId from Album where location in (:albumLocations)")
     List<AlbumLinkerProjection> getAlbumsByLocations(@Param("albumLocations") Collection<String> albumLocations);
 
     /**
@@ -143,15 +143,6 @@ public interface AlbumDAO extends CrudRepository<Album, Long> {
             where alb.label.labelId = :labelId
             """)
     List<AlbumMinimalInfoDto> getMinimalAlbumsByLabelId(@Param("labelId") Long labelId);
-
-    /**
-     * Get the album identifier from the location of the album.
-     *
-     * @param location The location of the album.
-     * @return The identifier of the album if there is one.
-     */
-    @Query("select albumId from Album where location = :location")
-    Optional<Long> getAlbumIdByLocation(String location);
 
     /**
      * Get all the track identifier contained in an album ordered by track number.

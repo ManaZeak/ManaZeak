@@ -22,9 +22,10 @@ public interface ScanStatusDAO extends CrudRepository<ScanStatus, Long> {
     Optional<ScanStatus> findScanStatusByIsActiveIsTrue();
 
     /**
-     * Get the current scan status.
+     * Finds the active scan or the latest failure until another scan starts.
      *
-     * @return An optional containing the scan status found.
+     * @param failedStep database ID of the failure status
+     * @return the status to display, or {@code null} if there is no reportable scan
      */
     @Query("""
             select new org.manazeak.manazeak.entity.dto.library.scan.ScanStatusDto(
@@ -33,9 +34,12 @@ public interface ScanStatusDAO extends CrudRepository<ScanStatus, Long> {
                 st.startTime
             ) from ScanStatus st
             join st.scanStep step
-            where st.isActive
+            where st.isActive or (step.scanStepId = :failedStep
+                and st.startTime = (select max(s.startTime) from ScanStatus s))
+            order by st.isActive desc, st.startTime desc
+            limit 1
             """)
-    ScanStatusDto getCurrentScanStatus();
+    ScanStatusDto getCurrentScanStatus(Long failedStep);
 
 }
 // STOP GENERATION -> Comment used to prevent generator from generate the file again, DO NOT REMOVE IT

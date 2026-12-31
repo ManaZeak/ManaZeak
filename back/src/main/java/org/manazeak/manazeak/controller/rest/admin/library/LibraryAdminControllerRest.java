@@ -27,24 +27,15 @@ public class LibraryAdminControllerRest {
     private final MoodbarGenerationService moodbarGenerationService;
 
     /**
-     * Scan the library and wipe the old data of the library.
+     * Starts an incremental library scan.
+     *
+     * @return an acknowledgement that the asynchronous scan was requested
      */
     @Security(PrivilegeEnum.ADMV)
     @GetMapping("admin/library/scan/")
     public KommunicatorDto launchLibraryScan() {
-        // Launching the library scan, this is async; the response will be sent directly.
+        // The menu reports progress and any failure after this request returns.
         libraryScanService.scanLibrary();
-        return kommunicatorService.buildSuccessKom("admin.library.scan.success.title", "admin.library.scan.success.message");
-    }
-
-    /**
-     * Scan the library and wipe the old data of the library.
-     */
-    @Security(PrivilegeEnum.ADMV)
-    @GetMapping("admin/library/rescan/")
-    public KommunicatorDto launchLibraryReScan() {
-        // Launching the library scan, this is async; the response will be sent directly.
-        libraryScanService.rescanLibrary();
         return kommunicatorService.buildSuccessKom("admin.library.scan.success.title", "admin.library.scan.success.message");
     }
 

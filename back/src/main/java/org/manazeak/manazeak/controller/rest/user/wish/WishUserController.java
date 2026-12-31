@@ -33,6 +33,6 @@ public class WishUserController {
         // Trying to delete the selected wish for the current user.
         wishService.deleteCurrentUserWish(wishId);
         // Sending a success notification to the front.
-        return kommunicatorService.buildSuccessKom("user.wish.delete_title", "user.wish.deleted");
+        return kommunicatorService.buildSuccessKom("user.wish.deleted_title", "user.wish.deleted");
     }
 }

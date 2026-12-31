@@ -3,9 +3,8 @@ package org.manazeak.manazeak.manager.library.track;
 import lombok.RequiredArgsConstructor;
 import org.manazeak.manazeak.daos.track.TrackDAO;
 import org.manazeak.manazeak.entity.dto.library.album.AlbumDetailsDto;
-import org.manazeak.manazeak.entity.dto.library.integration.track.TrackLinkerProjection;
 import org.manazeak.manazeak.entity.dto.library.track.TrackCompleteInfoDto;
-import org.manazeak.manazeak.manager.playlist.PlaylistTrackManager;
+import org.manazeak.manazeak.entity.dto.library.track.TrackInfoDto;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -20,8 +19,6 @@ public class TrackManager {
     private final TrackDAO trackDAO;
 
     private final TrackConverterManager converterManager;
-
-    private final PlaylistTrackManager playlistTrackManager;
 
     /**
      * Get the tracks of an album and set the performer of the album.
@@ -40,17 +37,13 @@ public class TrackManager {
     }
 
     /**
-     * Delete a list of tracks from the database.
+     * Get the list of tracks by genres.
      *
-     * @param trackLocations The location of the deleted tracks.
+     * @param genreId The id of the genre.
+     * @return The list of tracks linked to the genre.
      */
-    public void removeTracks(List<String> trackLocations) {
-        // Getting all the identifier for the tracks.
-        List<Long> trackIds = trackDAO.getTrackIdByLocation(trackLocations).stream()
-                .map(TrackLinkerProjection::getTrackId).toList();
-        // Remove the tracks from all the user playlist.
-        playlistTrackManager.removeTracksFromAllPlaylist(trackIds);
-        // Delete the tracks from the database.
-        trackDAO.deleteAllById(trackIds);
+    public List<TrackInfoDto> getTrackInfoByGenreId(Long genreId) {
+        return trackDAO.getTrackInfoByGenreId(genreId);
     }
+
 }

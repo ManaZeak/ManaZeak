@@ -4,7 +4,7 @@
   </div>
   <!--/*@thymesVar id="scanStatus" type="org.manazeak.manazeak.entity.dto.library.scan.ScanStatusDto"*/-->
   <div th:if="${scanStatus != null}" class="scan-status">
-    <span th:text="${scanStatus.stepNumber()}"></span>/<span th:text="${totalSteps}"></span>
+    <span th:if="${currentStep != null}" th:text="|${currentStep}/${totalSteps}|"></span>
     <span th:text="#{${scanStatus.statusCode()}}"></span>
     <span th:text="#{user.menu.scan_start_time}"></span><span th:text="${scanStatus.startedAt()}"></span>
   </div>

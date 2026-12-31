@@ -8,10 +8,7 @@ import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.util.commons.AppContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -86,12 +83,7 @@ public final class PkIdProvider {
                         query(
                                 "SELECT nextVal('" + SEQ_PREFIX + tableName + "') " +
                                         "from generate_series(1," + taillePool + ")"
-                                , new RowMapper<Long>() {
-                                    @Override
-                                    public Long mapRow(final ResultSet rs, final int rowNum) throws SQLException {
-                                        return rs.getLong(1);
-                                    }
-                                }
+                                , (rs, rowNum) -> rs.getLong(1)
                         )
                 );
 
@@ -101,7 +93,7 @@ public final class PkIdProvider {
         }
 
         // Renvoie le premier id de la liste (et le supprime de la liste)
-        return idListForClass.remove(0);
+        return idListForClass.removeFirst();
     }
 
     /**
@@ -115,7 +107,7 @@ public final class PkIdProvider {
             throw new IllegalArgumentException("The pool size can't be null." + entityClass.getName());
         }
 
-        if (poolSize > 0) {
+        if (poolSize <= 0) {
             throw new IllegalArgumentException("The number of id to be fecthed must be superior to 0 ("
                     + poolSize + " provided)");
         }

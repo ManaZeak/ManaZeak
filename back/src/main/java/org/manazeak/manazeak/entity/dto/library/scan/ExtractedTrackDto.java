@@ -3,7 +3,6 @@ package org.manazeak.manazeak.entity.dto.library.scan;
 import lombok.Data;
 import org.manazeak.manazeak.entity.dto.library.integration.artist.ExtractedComposerDto;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +12,8 @@ import java.util.List;
 @Data
 public class ExtractedTrackDto {
 
-    private String location;
+    private final TrackFileInfo fileInfo;
+
     private String title;
 
     private List<String> artists = new ArrayList<>();
@@ -42,8 +42,6 @@ public class ExtractedTrackDto {
 
     private int sampleRate;
 
-    private long size;
-
     private double duration;
 
     private String lyrics;
@@ -57,9 +55,5 @@ public class ExtractedTrackDto {
     private String subtitle;
 
     private List<String> keys;
-
-    private boolean isMp3;
-
-    private LocalDateTime modificationDate;
 
 }

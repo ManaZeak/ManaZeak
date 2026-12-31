@@ -113,15 +113,6 @@ public class PlaylistTrackManager {
     }
 
     /**
-     * Remove tracks from all the playlists of the application.
-     *
-     * @param trackIds The identifier of the tracks to remove.
-     */
-    public void removeTracksFromAllPlaylist(List<Long> trackIds) {
-        playlistTrackDAO.deleteAllPlaylistTracks(trackIds);
-    }
-
-    /**
      * Move tracks position in the playlist.
      *
      * @param playlist          The playlist containing the tracks.

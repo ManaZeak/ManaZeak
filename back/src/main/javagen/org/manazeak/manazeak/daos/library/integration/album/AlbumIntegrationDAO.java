@@ -16,7 +16,7 @@ public class AlbumIntegrationDAO {
     private static final String MERGE_ALBUM_SQL = """
             INSERT INTO album (album_id, title, total_track, release_year, release_date, catalog_number, ean_upn, duration,
                                disk_total, compilation_type_id, label_id, artist_id, start_recording_date, end_recording_date, location)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (album_id) DO UPDATE SET title                = excluded.title, 
                                                  total_track          = excluded.total_track,
                                                  release_year         = excluded.release_year,

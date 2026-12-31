@@ -1,12 +1,13 @@
 package org.manazeak.manazeak.manager.library;
 
+import lombok.Getter;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedTrackDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.util.file.FileUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -21,22 +22,17 @@ import java.util.Set;
 /**
  * Controls the actions that must be done when iterating through the files and folders.
  */
+@Slf4j
 public class AudioFileVisitor implements FileVisitor<Path> {
 
-    /**
-     * Logger for the visitor.
-     */
-    private static final Logger LOG = LoggerFactory.getLogger(AudioFileVisitor.class);
-
-    /**
-     * The list of scanned artist encountered during the library scan.
-     */
+    @Getter
     private final List<ScannedArtistDto> artists = new ArrayList<>();
 
-    /**
-     * The list of covers found during the library scan.
-     */
+    @Getter
     private final Set<Path> coverPaths = new HashSet<>();
+
+    @Getter
+    private int totalScannedTrack = 0;
 
     /**
      * The current artist folder during the scan.
@@ -53,17 +49,18 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      */
     private boolean isFirstFolder = true;
 
-    private int totalScannedTrack = 0;
 
     /**
-     * Called before entering into a directory
+     * Opens the artist or album folder at the current depth, skipping {@code .stfolder} directories.
      *
      * @param path                The current path.
      * @param basicFileAttributes The information about the directory.
-     * @return The status of the visit.
+     * @return the traversal decision for this directory
+     * @throws MzkRuntimeException if the directory is nested below an album
      */
     @Override
-    public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes basicFileAttributes) {
+    @NonNull
+    public FileVisitResult preVisitDirectory(Path path, @NonNull BasicFileAttributes basicFileAttributes) {
         // Skipping the .stfolder, no music stored here.
         if (path.getFileName().toString().equals(".stfolder")) {
             return FileVisitResult.SKIP_SUBTREE;
@@ -91,12 +88,17 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      *
      * @param path                The path of the current file.
      * @param basicFileAttributes The information about the file.
-     * @return The status of the visit.
+     * @return the traversal decision for this file
+     * @throws MzkRuntimeException if an audio file is outside an artist's album folder
      */
     @Override
-    public FileVisitResult visitFile(Path path, BasicFileAttributes basicFileAttributes) {
+    @NonNull
+    public FileVisitResult visitFile(Path path, @NonNull BasicFileAttributes basicFileAttributes) {
         // Adding the track to the current album
         if (FileUtil.isAudioFileByExtension(path)) {
+            if (currentAlbumFolder == null) {
+                throw new MzkRuntimeException("Expected an artist and album directory for " + path);
+            }
             // Create the track with the information of the file.
             ScannedTrackDto track = new ScannedTrackDto(path, basicFileAttributes, FileUtil.isFileMp3(path));
             // Adding the track to the album.
@@ -118,20 +120,27 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @throws IOException The exception encountered when visiting a file or a folder.
      */
     @Override
-    public FileVisitResult visitFileFailed(Path path, IOException e) throws IOException {
-        LOG.error("Error during the walk in the path {}", path, e);
+    @NonNull
+    public FileVisitResult visitFileFailed(Path path, @NonNull IOException e) throws IOException {
+        log.error("Error during the walk in the path {}", path, e);
         throw e;
     }
 
     /**
-     * Called when exiting a directory.
+     * Adds a fully visited album or artist to its parent. A directory can fail after
+     * some entries have been visited, leaving a partial inventory unsafe for deletion.
      *
      * @param path The current path.
-     * @param e    Error when processing the sub elements.
-     * @return The status of the visit.
+     * @param e    error reported while listing the directory, or {@code null} on success
+     * @return {@link FileVisitResult#CONTINUE} after a successful visit
+     * @throws IOException if the directory listing was incomplete
      */
     @Override
-    public FileVisitResult postVisitDirectory(Path path, IOException e) {
+    @NonNull
+    public FileVisitResult postVisitDirectory(Path path, IOException e) throws IOException {
+        if (e != null) {
+            throw e;
+        }
         // Test if we are exiting the album folder.
         if (currentAlbumFolder != null) {
             // Adding the album to the current artist.
@@ -147,21 +156,4 @@ public class AudioFileVisitor implements FileVisitor<Path> {
         return FileVisitResult.CONTINUE;
     }
 
-    /**
-     * @return The list of the artists found during the library folder scan.
-     */
-    public List<ScannedArtistDto> getArtists() {
-        return artists;
-    }
-
-    /**
-     * @return The list of the cover paths found during the library scan.
-     */
-    public Set<Path> getCoverPaths() {
-        return coverPaths;
-    }
-
-    public int getTotalScannedTrack() {
-        return totalScannedTrack;
-    }
 }

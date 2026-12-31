@@ -1,13 +1,12 @@
 package org.manazeak.manazeak.util.file;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.manazeak.manazeak.constant.file.FileExtensionEnum;
 import org.manazeak.manazeak.constant.file.FileMagicNumberEnum;
 import org.manazeak.manazeak.constant.notification.file.FileNotificationEnum;
 import org.manazeak.manazeak.exception.MzkFileFormatException;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -19,9 +18,8 @@ import java.nio.file.Path;
 /**
  * Util class for file handling.
  */
+@Slf4j
 public final class FileUtil {
-
-    private static final Logger LOG = LoggerFactory.getLogger(FileUtil.class);
 
     private FileUtil() {
 
@@ -37,7 +35,7 @@ public final class FileUtil {
         try {
             return FileMagicNumberEnum.getFileExtension(file);
         } catch (MzkFileFormatException e) {
-            LOG.error("Wrong format detected after the validation of an uploaded file");
+            log.error("Wrong format detected after the validation of an uploaded file");
             throw new MzkRuntimeException("Wrong format detected.", FileNotificationEnum.BAD_FORMAT_ERROR, e);
         }
     }
@@ -82,7 +80,7 @@ public final class FileUtil {
      */
     public static void writeBytesToFile(Path path, byte[] bytes) {
         // Creating the directories needed for the file.
-        createDirectories(path);
+        createDirectories(path.getParent());
         // Creating the file and writing the data.
         try (OutputStream fos = Files.newOutputStream(path)) {
             fos.write(bytes);
@@ -103,8 +101,8 @@ public final class FileUtil {
         }
         // Getting the extension of the file
         String extension = FilenameUtils.getExtension(filePath.getFileName().toString());
-        return (extension.equals(FileExtensionEnum.FLAC.getExtensionWithoutDot())
-                || extension.equals(FileExtensionEnum.MP3.getExtensionWithoutDot()));
+        return (extension.equalsIgnoreCase(FileExtensionEnum.FLAC.getExtensionWithoutDot())
+                || extension.equalsIgnoreCase(FileExtensionEnum.MP3.getExtensionWithoutDot()));
     }
 
     /**
@@ -115,7 +113,7 @@ public final class FileUtil {
      */
     public static boolean isFileMp3(Path filePath) {
         String extension = FilenameUtils.getExtension(filePath.getFileName().toString());
-        return extension.equals(FileExtensionEnum.MP3.getExtensionWithoutDot());
+        return extension.equalsIgnoreCase(FileExtensionEnum.MP3.getExtensionWithoutDot());
     }
 
     /**

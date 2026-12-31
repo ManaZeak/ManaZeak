@@ -1,10 +1,6 @@
 package org.manazeak.manazeak.manager.library.integration;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-import org.manazeak.manazeak.daos.track.AlbumDAO;
-import org.manazeak.manazeak.daos.track.ArtistDAO;
-import org.manazeak.manazeak.daos.track.LabelDAO;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedTrackDto;
@@ -14,13 +10,13 @@ import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegratio
 import org.manazeak.manazeak.manager.library.integration.genre.GenreIntegrationHelper;
 import org.manazeak.manazeak.manager.library.integration.label.LabelIntegrationHelper;
 import org.manazeak.manazeak.manager.library.integration.track.TrackIntegrationHelper;
+import org.manazeak.manazeak.mapper.library.track.TrackIntegrationMapper;
 
 /**
- * Contains and allows converting the data contained that has been extracted from the tracks into the
+ * Contains and allows to convert the data contained that has been extracted from the tracks into the
  * object for the database.
  */
 @Getter
-@RequiredArgsConstructor
 public class LibraryIntegrationContainer {
 
     private final ArtistIntegrationHelper artistIntegrationHelper;
@@ -30,15 +26,14 @@ public class LibraryIntegrationContainer {
     private final LabelIntegrationHelper labelIntegrationHelper;
 
     private final TrackIntegrationHelper trackIntegrationHelper;
-    
+
     private final GenreIntegrationHelper genreIntegrationHelper;
 
-    public LibraryIntegrationContainer(CacheAccessManager cacheAccessManager,
-                                       ArtistDAO artistDAO, LabelDAO labelDAO) {
-        artistIntegrationHelper = new ArtistIntegrationHelper(cacheAccessManager, artistDAO);
+    public LibraryIntegrationContainer(CacheAccessManager cacheAccessManager, TrackIntegrationMapper trackMapper) {
+        artistIntegrationHelper = new ArtistIntegrationHelper(cacheAccessManager);
         albumIntegrationHelper = new AlbumIntegrationHelper(cacheAccessManager);
-        labelIntegrationHelper = new LabelIntegrationHelper(cacheAccessManager, labelDAO);
-        trackIntegrationHelper = new TrackIntegrationHelper(cacheAccessManager);
+        labelIntegrationHelper = new LabelIntegrationHelper(cacheAccessManager);
+        trackIntegrationHelper = new TrackIntegrationHelper(cacheAccessManager, trackMapper);
         genreIntegrationHelper = new GenreIntegrationHelper(cacheAccessManager);
     }
 
@@ -70,10 +65,9 @@ public class LibraryIntegrationContainer {
      *
      * @param album The extracted album information from the album folder.
      */
-    public void convertAlbumIntoDto(ExtractedAlbumDto album, ExtractedBandDto band, AlbumDAO albumDAO) {
+    public void convertAlbumIntoDto(ExtractedAlbumDto album, ExtractedBandDto band) {
         // Adding the album information.
-        albumIntegrationHelper.extractAlbum(album, band, albumDAO);
+        albumIntegrationHelper.extractAlbum(album, band);
         labelIntegrationHelper.extractLabelFromAlbum(album);
     }
-
 }

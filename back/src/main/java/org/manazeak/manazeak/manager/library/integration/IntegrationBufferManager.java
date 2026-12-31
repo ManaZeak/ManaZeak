@@ -5,9 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.daos.library.integration.album.AlbumIntegrationDAO;
 import org.manazeak.manazeak.daos.library.integration.genre.GenreIntegrationDAO;
 import org.manazeak.manazeak.daos.library.integration.label.LabelIntegrationDAO;
-import org.manazeak.manazeak.daos.track.AlbumDAO;
-import org.manazeak.manazeak.daos.track.ArtistDAO;
-import org.manazeak.manazeak.daos.track.LabelDAO;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedBandDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ExtractedTrackDto;
@@ -15,6 +12,7 @@ import org.manazeak.manazeak.manager.cache.CacheAccessManager;
 import org.manazeak.manazeak.manager.library.integration.artist.ArtistIntegrationManager;
 import org.manazeak.manazeak.manager.library.integration.cache.CacheIntegrationInitializer;
 import org.manazeak.manazeak.manager.library.integration.track.TrackIntegrationManager;
+import org.manazeak.manazeak.mapper.library.track.TrackIntegrationMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -35,15 +33,15 @@ public class IntegrationBufferManager {
     private final AlbumIntegrationDAO albumIntegrationDAO;
     private final GenreIntegrationDAO genreIntegrationDAO;
     private final TrackIntegrationManager trackIntegrationManager;
-    private final ArtistDAO artistDAO;
-    private final LabelDAO labelDAO;
-    private final AlbumDAO albumDAO;
+    private final TrackIntegrationMapper trackMapper;
 
     /**
-     * Integrate a buffer of tracks into the database.
-     * This part is synchronized because the id must be the same and must be present inside the database.
+     * Merges one batch of extracted tags into the database. Serializing access to the
+     * shared ID caches keeps references consistent across batches.
      *
-     * @param bands The information about the extracted tags.
+     * @param bands          artists with readable tracks in this batch
+     * @param packageNumber  zero-based index in batch completion order
+     * @param totalPackages  number of batches submitted for this scan
      */
     public synchronized void integrateBuffer(List<ExtractedBandDto> bands, int packageNumber, int totalPackages) {
         log.info("Starting the database insertion of the tags for the package {}/{}.", packageNumber + 1, totalPackages);
@@ -75,12 +73,8 @@ public class IntegrationBufferManager {
         genreIntegrationDAO.mergeGenres(new ArrayList<>(integrationContainer.getGenreIntegrationHelper().getGenres().values()));
         log.info("Finished: merging the genres.");
 
-        // Integrating the tracks into the database.
-        // Generating the track ids before their integration into the database.
-        log.info("Started: generating and associating the track ids.");
-        trackIntegrationManager.fillTrackIds(integrationContainer.getTrackIntegrationHelper().getTracksByLocation());
-        log.info("Finished: generating and associating the track ids.");
-
+        // Merge tracks last so all referenced albums, credits and genres have IDs.
+        // The track manager allocates IDs only for paths absent from the scan index.
         log.info("Starting: merging the tracks.");
         trackIntegrationManager.mergeTracksIntoDatabase(new ArrayList<>(integrationContainer.getTrackIntegrationHelper().getTracksByLocation().values()));
         log.info("Finished: merging the tracks.");
@@ -96,8 +90,7 @@ public class IntegrationBufferManager {
      * @return An object containing all the entities that must be inserted.
      */
     public LibraryIntegrationContainer launchTagDtoConversion(List<ExtractedBandDto> bands) {
-        LibraryIntegrationContainer integrationHelper = new LibraryIntegrationContainer(cacheAccessManager, artistDAO,
-                labelDAO);
+        LibraryIntegrationContainer integrationHelper = new LibraryIntegrationContainer(cacheAccessManager, trackMapper);
 
         // Iterating over the objects of the buffer to create the object to be inserted into the database.
         for (ExtractedBandDto band : bands) {
@@ -105,7 +98,7 @@ public class IntegrationBufferManager {
             integrationHelper.convertBandIntoDto(band);
             for (ExtractedAlbumDto album : band.getAlbums()) {
                 // Extracting the information from the album.
-                integrationHelper.convertAlbumIntoDto(album, band, albumDAO);
+                integrationHelper.convertAlbumIntoDto(album, band);
                 for (ExtractedTrackDto track : album.getTracks()) {
                     // Extracting the information from the track.
                     integrationHelper.convertTrackIntoDto(track, album);

@@ -1,4 +1,5 @@
 module.exports = {
+  customSyntax: 'postcss-scss',
   rules: {
     'at-rule-no-unknown': null,
     'block-no-empty': true,
