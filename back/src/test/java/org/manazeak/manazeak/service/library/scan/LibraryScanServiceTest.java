@@ -1,8 +1,13 @@
 package org.manazeak.manazeak.service.library.scan;
 
+import org.jaudiotagger.audio.AudioFile;
+import org.jaudiotagger.audio.AudioFileIO;
+import org.jaudiotagger.tag.FieldKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.manazeak.manazeak.AbstractManaZeakTest;
 import org.manazeak.manazeak.constant.cache.CacheEnum;
 import org.manazeak.manazeak.constant.library.LibraryConstant;
@@ -27,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -70,6 +76,21 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         Files.createDirectories(path.getParent());
         String source = target.endsWith(".flac") ? "artist2/alb3/5.flac" : "artist1/alb1/1.mp3";
         return Files.copy(fixtures.resolve(source), path);
+    }
+
+    private void editTags(Path path, Map<FieldKey, String> changes) throws Exception {
+        FileTime before = Files.getLastModifiedTime(path);
+        AudioFile audio = AudioFileIO.read(path.toFile());
+        for (var change : changes.entrySet()) {
+            audio.getTag().setField(change.getKey(), change.getValue());
+        }
+        audio.commit();
+        // A tag rewrite can reuse padding and finish within the filesystem's timestamp resolution.
+        Files.setLastModifiedTime(path, FileTime.fromMillis(before.toMillis() + 5000));
+    }
+
+    private long albumId(long trackId) {
+        return jdbc.queryForObject("SELECT album_id FROM track WHERE track_id = ?", Long.class, trackId);
     }
 
     /**
@@ -267,6 +288,174 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         scan(1);
         scan(0);
         assertEquals(oldId, id(first));
+    }
+
+    @Test
+    void emptyFirstScanAcceptsTracksOnTheNextScan() throws IOException {
+        scan(0);
+        verifyNoInteractions(thumbnails);
+        Path first = copy("Artist/Album/1.mp3");
+        scan(1);
+        assertTrue(id(first) > 0);
+    }
+
+    @Test
+    void addingOneTrackReusesTheAlbumAndKeepsExistingCredits() throws IOException {
+        Path first = copy("Artist/Album/5.flac");
+        scan(1);
+        long track = id(first);
+        long album = albumId(track);
+        String credits = "SELECT artist_id FROM track_band_artist WHERE track_id = ? ORDER BY artist_id";
+        List<Long> artists = jdbc.queryForList(credits, Long.class, track);
+        assertFalse(artists.isEmpty());
+
+        Path second = Files.copy(fixtures.resolve("artist2/alb3/6.flac"), first.resolveSibling("6.flac"));
+        scan(1);
+        assertEquals(track, id(first));
+        assertEquals(album, albumId(track));
+        assertEquals(album, albumId(id(second)));
+        assertEquals(artists, jdbc.queryForList(credits, Long.class, track));
+        assertEquals(List.of("5", "6"), jdbc.queryForList("SELECT title FROM track ORDER BY title", String.class));
+        scan(0);
+    }
+
+    @Test
+    void mixedRescanReconcilesOneAlbumAndPreservesUnchangedTracks() throws Exception {
+        Path kept = copy("Artist/Album/1.flac");
+        Path edited = copy("Artist/Album/2.flac");
+        Path removed = copy("Artist/Album/3.flac");
+        scan(3);
+        long keptId = id(kept);
+        long editedId = id(edited);
+        long removedId = id(removed);
+        long album = albumId(keptId);
+        playlist(1, removedId, editedId, keptId, removedId, editedId);
+
+        Files.delete(removed);
+        editTags(edited, Map.of(FieldKey.TITLE, "Revised"));
+        Path added = copy("Artist/Album/4.flac");
+        scan(2);
+
+        assertEquals(keptId, id(kept));
+        assertEquals(editedId, id(edited));
+        assertEquals("Revised", jdbc.queryForObject("SELECT title FROM track WHERE track_id = ?", String.class, editedId));
+        assertNotEquals(removedId, id(added));
+        assertEquals(List.of(editedId, keptId, editedId), contents(1));
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM track WHERE album_id = ?", Integer.class, album));
+        assertEquals(jdbc.queryForObject("SELECT sum(duration) FROM track", Double.class),
+                jdbc.queryForObject("SELECT duration FROM album WHERE album_id = ?", Double.class, album));
+        scan(0);
+    }
+
+    @Test
+    void editedTagsReplaceMetadataAndCreditsWithoutReplacingTrackOrAlbum() throws Exception {
+        Path file = copy("Artist/Album/1.flac");
+        scan(1);
+        long track = id(file);
+        long album = albumId(track);
+        playlist(1, track, track);
+
+        editTags(file, Map.of(FieldKey.TITLE, "New title", FieldKey.ALBUM, "New album",
+                FieldKey.ALBUM_ARTIST, "New band", FieldKey.ARTIST, "New artist",
+                FieldKey.COMPOSER, "New composer", FieldKey.GENRE, "New genre"));
+        scan(1);
+
+        assertEquals(track, id(file));
+        assertEquals(album, albumId(track));
+        assertEquals(List.of(track, track), contents(1));
+        assertEquals("New title", jdbc.queryForObject("SELECT title FROM track WHERE track_id = ?", String.class, track));
+        assertEquals("New album", jdbc.queryForObject("SELECT title FROM album WHERE album_id = ?", String.class, album));
+        assertEquals("New band", jdbc.queryForObject("""
+                SELECT name FROM album JOIN artist USING (artist_id) WHERE album_id = ?
+                """, String.class, album));
+        assertEquals(List.of("New artist"), jdbc.queryForList("""
+                SELECT name FROM track_band_artist JOIN artist USING (artist_id) WHERE track_id = ?
+                """, String.class, track));
+        assertEquals(List.of("New composer"), jdbc.queryForList("""
+                SELECT name FROM track_composer JOIN artist USING (artist_id) WHERE track_id = ?
+                """, String.class, track));
+        assertEquals(List.of("New genre"), jdbc.queryForList("""
+                SELECT name FROM track_genre JOIN genre USING (genre_id) WHERE track_id = ?
+                """, String.class, track));
+        assertEquals(List.of("New genre"), jdbc.queryForList("""
+                SELECT name FROM random_genre JOIN genre USING (genre_id)
+                """, String.class));
+        assertEquals(List.of("New band"), jdbc.queryForList("""
+                SELECT name FROM random_release_artist JOIN artist USING (artist_id)
+                """, String.class));
+        scan(0);
+    }
+
+    @Test
+    void invalidTagEditKeepsPreviousMetadataUntilCorrected() throws Exception {
+        Path file = copy("Artist/Album/1.flac");
+        scan(1);
+        long track = id(file);
+        playlist(1, track);
+        String title = "SELECT title FROM track WHERE track_id = ?";
+        String previous = jdbc.queryForObject(title, String.class, track);
+
+        editTags(file, Map.of(FieldKey.TITLE, "Corrected", FieldKey.TRACK_TOTAL, "0"));
+        scan(1);
+        assertEquals(previous, jdbc.queryForObject(title, String.class, track));
+        assertEquals(List.of(track), contents(1));
+        scan(1);
+
+        editTags(file, Map.of(FieldKey.TRACK_TOTAL, "3"));
+        scan(1);
+        assertEquals(track, id(file));
+        assertEquals("Corrected", jdbc.queryForObject(title, String.class, track));
+        assertEquals(List.of(track), contents(1));
+        scan(0);
+    }
+
+    @Test
+    void addingAndRemovingAnAlbumPreservesTheExistingArtistAndAlbum() throws Exception {
+        Path original = copy("Artist/First/1.flac");
+        scan(1);
+        long track = id(original);
+        long album = albumId(track);
+        long artist = jdbc.queryForObject("SELECT artist_id FROM album", Long.class);
+
+        Path extra = copy("Artist/Second/2.flac");
+        editTags(extra, Map.of(FieldKey.ALBUM, "Second"));
+        scan(1);
+        assertNotEquals(album, albumId(id(extra)));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM album WHERE artist_id = ?", Integer.class, artist));
+
+        Files.delete(extra);
+        Files.delete(extra.getParent());
+        scan(0);
+        assertEquals(track, id(original));
+        assertEquals(album, albumId(track));
+        assertEquals(artist, jdbc.queryForObject("SELECT artist_id FROM album", Long.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Artist, artist 2", "Other, Another band"})
+    void movingToAnExistingAlbumCreatesANewTrack(String folder, String albumArtist) throws Exception {
+        Path source = copy("Artist/First/1.flac");
+        Path original = copy(folder + "/Second/2.flac");
+        Map<FieldKey, String> destinationTags = Map.of(FieldKey.ALBUM, "Second", FieldKey.ALBUM_ARTIST, albumArtist);
+        editTags(original, destinationTags);
+        scan(2);
+        long oldId = id(source);
+        long keptId = id(original);
+        long destination = albumId(keptId);
+        playlist(1, oldId, keptId, oldId);
+
+        Path moved = Files.move(source, original.resolveSibling("1.flac"));
+        editTags(moved, destinationTags);
+        scan(1);
+        assertNotEquals(oldId, id(moved));
+        assertEquals(keptId, id(original));
+        assertEquals(destination, albumId(id(moved)));
+        assertEquals(List.of(keptId), contents(1));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM album", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+        scan(0);
     }
 
     @Test
