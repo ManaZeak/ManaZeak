@@ -112,7 +112,7 @@ public class LibraryScanManager {
      * @param missing   mutable index of stored paths, containing only deletion candidates on return
      * @return the number of new or modified files left in the inventory
      */
-    private int retainChanges(LibraryScanResultDto inventory, Map<String, IndexedTrack> missing) {
+    private static int retainChanges(LibraryScanResultDto inventory, Map<String, IndexedTrack> missing) {
         int changed = 0;
         for (ScannedArtistDto artist : inventory.getArtists()) {
             for (ScannedAlbumDto album : artist.getAlbums()) {
