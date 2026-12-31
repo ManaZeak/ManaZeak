@@ -30,6 +30,8 @@ class TrackTagMapperTest {
         tags.setHeaders(new AudioFileHeaderContainerDto());
         tags.setDiscNumber("1");
         tags.setTrackNumber("02");
+        tags.setTrackTotal("5");
+        tags.setDiskTotal("2");
         tags.setAlbum("First album");
         tags.setAlbumArtist("Band");
         tags.setCompilation("0");
@@ -52,8 +54,19 @@ class TrackTagMapperTest {
         assertTrue(track.getGenres().isEmpty());
         assertEquals(123.5, track.getDuration());
         assertEquals(LocalDate.of(2025, 3, 1), album.getReleaseDate());
-        assertNull(album.getTrackTotal());
+        assertEquals(5, album.getTrackTotal());
+        assertEquals(2, album.getDiscTotal());
         assertEquals("Band", band.getName());
+    }
+
+    @Test
+    void rejectsMissingTotalsEvenAfterReadingValidAlbumMetadata() throws MzkTagException {
+        mapper.mapTrack(tags, file, album, band);
+        tags.setTrackTotal("");
+        assertThrows(MzkTagException.class, () -> mapper.mapTrack(tags, file, album, band));
+        tags.setTrackTotal("5");
+        tags.setDiskTotal("");
+        assertThrows(MzkTagException.class, () -> mapper.mapTrack(tags, file, album, band));
     }
 
     @Test

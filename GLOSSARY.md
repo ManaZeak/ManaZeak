@@ -12,6 +12,3 @@ An ordered selection of **Tracks** belonging to a listener. The same **Track** c
 
 **Scan**\
 An incremental update of the library, including the first inventory of an empty catalogue.
-
-**Rescan**\
-A subsequent **Scan** of the same library.

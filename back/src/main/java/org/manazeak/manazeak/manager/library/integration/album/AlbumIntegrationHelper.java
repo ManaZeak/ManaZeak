@@ -1,5 +1,6 @@
 package org.manazeak.manazeak.manager.library.integration.album;
 
+import lombok.Getter;
 import org.manazeak.manazeak.constant.cache.CacheEnum;
 import org.manazeak.manazeak.constant.tag.CompilationTypeEnum;
 import org.manazeak.manazeak.entity.dto.library.integration.album.AlbumIntegrationDto;
@@ -18,6 +19,7 @@ import java.util.Map;
  */
 public class AlbumIntegrationHelper {
 
+    @Getter
     private final Map<String, AlbumIntegrationDto> albumMap = new HashMap<>();
 
     /**
@@ -51,7 +53,6 @@ public class AlbumIntegrationHelper {
         newAlbum.setAlbumId(cacheAccessManager.getLongValue(CacheEnum.ALBUM_ID_BY_LOCATION, album.getLocation().toString()));
         // Setting the other fields.
         newAlbum.setTitle(album.getTitle());
-        newAlbum.setTotalTrack(album.getTrackTotal());
         newAlbum.setReleaseYear(Integer.parseInt(album.getYear()));
         newAlbum.setReleaseDate(album.getReleaseDate());
         newAlbum.setTotalTrack(album.getTrackTotal());
@@ -77,7 +78,4 @@ public class AlbumIntegrationHelper {
         albumMap.put(album.getLocation().toString(), newAlbum);
     }
 
-    public Map<String, AlbumIntegrationDto> getAlbumMap() {
-        return albumMap;
-    }
 }

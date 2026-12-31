@@ -2,9 +2,9 @@ package org.manazeak.manazeak.manager.library;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.manazeak.manazeak.annotations.TransactionalWithRollback;
 import org.manazeak.manazeak.constant.library.LibraryConstant;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
+import org.manazeak.manazeak.daos.library.integration.LibraryCleanupDAO;
 import org.manazeak.manazeak.daos.library.integration.track.TrackIntegrationDAO;
 import org.manazeak.manazeak.entity.dto.library.scan.IndexedTrack;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
@@ -25,7 +25,6 @@ import java.util.Map;
 
 /**
  * Builds a file inventory and reconciles it with the catalogue by exact track path.
- * Both the first scan and subsequent rescans use this comparison.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,6 +32,7 @@ import java.util.Map;
 public class LibraryScanManager {
 
     private final TrackIntegrationDAO trackDAO;
+    private final LibraryCleanupDAO cleanupDAO;
     private final LibraryIntegrationManager integrationManager;
     private final LibraryScanStatusManager statusManager;
     private final RandomInitializationManager randomManager;
@@ -61,29 +61,26 @@ public class LibraryScanManager {
      * during the walk keeps its track ID and playlist entries even if tag extraction fails.
      *
      * @param inventory complete result of {@link #scanLibraryFolder()}, filtered in place
-     * @return {@code true} if any path was new, modified or missing and derived views need refreshing
+     * @return {@code true} if catalogue changes require refreshing derived views
      * @throws MzkRuntimeException if an empty inventory would clear a populated library,
      *                            a deletion cannot be confirmed or extraction is interrupted
      */
-    @TransactionalWithRollback
     @CacheEvict(value = {"all_artists_view", "detail_genre_view"}, allEntries = true, condition = "#result")
     public boolean synchronizeLibrary(LibraryScanResultDto inventory) {
         // Start with every stored path so even a missing artist directory is accounted for.
         Map<String, IndexedTrack> missing = trackDAO.loadTrackIndex();
         // A disconnected mount can still present a readable, empty directory.
         if (inventory.getTotalScannedTracks() == 0 && !missing.isEmpty()) {
-            throw new MzkRuntimeException("No audio files found. Check the library mount before scanning again.");
+            throw new MzkRuntimeException("The database contains tracks but no audio files were found on disk. Check the library mount before scanning again.");
         }
 
         // Progress counts files selected for tag extraction, including retries.
         int changed = retainChanges(inventory, missing);
         statusManager.setNumberTrackScanned(changed);
         log.info("Found {} tracks, {} new or modified and {} missing", inventory.getTotalScannedTracks(), changed, missing.size());
-        if (changed == 0 && missing.isEmpty()) {
-            return false;
+        if (changed > 0 || !missing.isEmpty()) {
+            statusManager.setCurrentStep(ScanStepEnum.INTEGRATION);
         }
-
-        statusManager.setCurrentStep(ScanStepEnum.INTEGRATION);
         if (changed > 0) {
             integrationManager.integrateScannedLibrary(inventory.getArtists());
         }
@@ -97,6 +94,10 @@ public class LibraryScanManager {
                 }
             }
             trackDAO.removeMissingTracks(missing.values().stream().map(IndexedTrack::id).toList());
+        }
+        boolean cleaned = cleanupDAO.removeUnusedEntries();
+        if (changed == 0 && missing.isEmpty() && !cleaned) {
+            return false;
         }
         // Rebuild random selections only after additions and deletions have both been applied.
         randomManager.initRandomTables();

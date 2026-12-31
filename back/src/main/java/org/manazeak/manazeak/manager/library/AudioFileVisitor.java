@@ -1,12 +1,13 @@
 package org.manazeak.manazeak.manager.library;
 
+import lombok.Getter;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedAlbumDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedArtistDto;
 import org.manazeak.manazeak.entity.dto.library.scan.ScannedTrackDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.util.file.FileUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -21,22 +22,17 @@ import java.util.Set;
 /**
  * Controls the actions that must be done when iterating through the files and folders.
  */
+@Slf4j
 public class AudioFileVisitor implements FileVisitor<Path> {
 
-    /**
-     * Logger for the visitor.
-     */
-    private static final Logger LOG = LoggerFactory.getLogger(AudioFileVisitor.class);
-
-    /**
-     * The list of scanned artist encountered during the library scan.
-     */
+    @Getter
     private final List<ScannedArtistDto> artists = new ArrayList<>();
 
-    /**
-     * The list of covers found during the library scan.
-     */
+    @Getter
     private final Set<Path> coverPaths = new HashSet<>();
+
+    @Getter
+    private int totalScannedTrack = 0;
 
     /**
      * The current artist folder during the scan.
@@ -53,10 +49,9 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      */
     private boolean isFirstFolder = true;
 
-    private int totalScannedTrack = 0;
 
     /**
-     * Opens the artist or album folder at the current depth, skipping Syncthing metadata.
+     * Opens the artist or album folder at the current depth, skipping {@code .stfolder} directories.
      *
      * @param path                The current path.
      * @param basicFileAttributes The information about the directory.
@@ -64,7 +59,8 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @throws MzkRuntimeException if the directory is nested below an album
      */
     @Override
-    public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes basicFileAttributes) {
+    @NonNull
+    public FileVisitResult preVisitDirectory(Path path, @NonNull BasicFileAttributes basicFileAttributes) {
         // Skipping the .stfolder, no music stored here.
         if (path.getFileName().toString().equals(".stfolder")) {
             return FileVisitResult.SKIP_SUBTREE;
@@ -96,7 +92,8 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @throws MzkRuntimeException if an audio file is outside an artist's album folder
      */
     @Override
-    public FileVisitResult visitFile(Path path, BasicFileAttributes basicFileAttributes) {
+    @NonNull
+    public FileVisitResult visitFile(Path path, @NonNull BasicFileAttributes basicFileAttributes) {
         // Adding the track to the current album
         if (FileUtil.isAudioFileByExtension(path)) {
             if (currentAlbumFolder == null) {
@@ -123,8 +120,9 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @throws IOException The exception encountered when visiting a file or a folder.
      */
     @Override
-    public FileVisitResult visitFileFailed(Path path, IOException e) throws IOException {
-        LOG.error("Error during the walk in the path {}", path, e);
+    @NonNull
+    public FileVisitResult visitFileFailed(Path path, @NonNull IOException e) throws IOException {
+        log.error("Error during the walk in the path {}", path, e);
         throw e;
     }
 
@@ -138,6 +136,7 @@ public class AudioFileVisitor implements FileVisitor<Path> {
      * @throws IOException if the directory listing was incomplete
      */
     @Override
+    @NonNull
     public FileVisitResult postVisitDirectory(Path path, IOException e) throws IOException {
         if (e != null) {
             throw e;
@@ -157,21 +156,4 @@ public class AudioFileVisitor implements FileVisitor<Path> {
         return FileVisitResult.CONTINUE;
     }
 
-    /**
-     * @return The list of the artists found during the library folder scan.
-     */
-    public List<ScannedArtistDto> getArtists() {
-        return artists;
-    }
-
-    /**
-     * @return The list of the cover paths found during the library scan.
-     */
-    public Set<Path> getCoverPaths() {
-        return coverPaths;
-    }
-
-    public int getTotalScannedTrack() {
-        return totalScannedTrack;
-    }
 }

@@ -28,74 +28,20 @@ public class TrackExtractorVerifHelper {
      * Check the extracted bands from the tracks tags.
      */
     public static void checkExtractedBands(List<ExtractedBandDto> bands) {
-        // Checking the number of extracted bands.
-        Assertions.assertEquals(2, bands.size(), "Wrong number of extracted bands.");
-        // Checking the name of the extracted bands
-        Assertions.assertNotEquals(bands.get(0), bands.get(1), "Wrong band name extracted.");
-        ExtractedBandDto band1 = bands.get(0);
-        ExtractedBandDto band2 = bands.get(1);
-        // Check that the name of the artist is correct.
-        checkArtistNameIsCorrect(band1.getName());
-        checkArtistNameIsCorrect(band2.getName());
-        // Check the information about the artist band.
-        if (band1.getName().equals(ARTIST_NAME_1)) {
-            Assertions.assertEquals(2, band1.getAlbums().size(), "Invalid album size for the artist 1");
-            Assertions.assertEquals(2, band2.getAlbums().size(), "Invalid album size for the artist 2");
-            checkExtractedAlbumsBand1(band1.getAlbums());
-            checkExtractedAlbumsBand2(band2.getAlbums());
-        } else {
-            Assertions.assertEquals(2, band2.getAlbums().size(), "Invalid album size for the artist 1");
-            Assertions.assertEquals(2, band1.getAlbums().size(), "Invalid album size for the artist 2");
-            checkExtractedAlbumsBand1(band2.getAlbums());
-            checkExtractedAlbumsBand2(band1.getAlbums());
-        }
-    }
-
-    /**
-     * Check the extracted albums from the tracks tags of falc files.
-     *
-     * @param albums The albums of the artist 2.
-     */
-    public static void checkExtractedAlbumsBand2(List<ExtractedAlbumDto> albums) {
-        // Checking the number of albums.
-        Assertions.assertEquals(2, albums.size(), "Wrong number of album found for the artist 2.");
-        // Checking the album names.
-        ExtractedAlbumDto album1 = albums.get(0);
-        ExtractedAlbumDto album2 = albums.get(1);
-        // Check the album name.
-        Assertions.assertNotEquals(album1.getTitle(), album2.getTitle(), "The albums have the same name.");
-        checkAlbumNameBand2(album1.getTitle());
-        checkAlbumNameBand2(album2.getTitle());
-        // Check the data extracted from the album3
-        String firstAlbumName = ALBUM_NAME + '3';
-        if (firstAlbumName.equals(album1.getTitle())) {
-            checkExtractedAlbum3(album1);
-        } else {
-            checkExtractedAlbum3(album2);
-        }
-    }
-
-    /**
-     * Check the extracted albums from the tracks tags of mp3 files.
-     *
-     * @param albums The albums of the artist 1.
-     */
-    public static void checkExtractedAlbumsBand1(List<ExtractedAlbumDto> albums) {
-        // Checking the number of albums.
-        Assertions.assertEquals(2, albums.size(), "Wrong number of album found for the artist 1.");
-        // Checking the album names.
-        ExtractedAlbumDto album1 = albums.get(0);
-        ExtractedAlbumDto album2 = albums.get(1);
-        // Check the album name.
-        Assertions.assertNotEquals(album1.getTitle(), album2.getTitle(), "The albums have the same name.");
-        checkAlbumNameBand1(album1.getTitle());
-        checkAlbumNameBand1(album2.getTitle());
-        // Check the data extracted from the album1
-        String firstAlbumName = ALBUM_NAME + '1';
-        if (firstAlbumName.equals(album1.getTitle())) {
-            checkExtractedAlbum1(album1);
-        } else {
-            checkExtractedAlbum1(album2);
+        Assertions.assertEquals(2, bands.size());
+        Assertions.assertNotEquals(bands.getFirst().getName(), bands.getLast().getName());
+        for (ExtractedBandDto band : bands) {
+            checkArtistNameIsCorrect(band.getName());
+            // Only one album per artist supplies the required totals.
+            Assertions.assertEquals(1, band.getAlbums().size());
+            ExtractedAlbumDto album = band.getAlbums().getFirst();
+            if (ARTIST_NAME_1.equals(band.getName())) {
+                Assertions.assertEquals(ALBUM_NAME + "1", album.getTitle());
+                checkExtractedAlbum1(album);
+            } else {
+                Assertions.assertEquals(ALBUM_NAME + "3", album.getTitle());
+                checkExtractedAlbum3(album);
+            }
         }
     }
 
@@ -145,28 +91,6 @@ public class TrackExtractorVerifHelper {
         }
     }
 
-
-    /**
-     * Check the album name for the band 1.
-     *
-     * @param albumTitle The title of the extracted album.
-     */
-    private static void checkAlbumNameBand1(String albumTitle) {
-        if (!albumTitle.equals(ALBUM_NAME + "1") && !albumTitle.equals(ALBUM_NAME + "2")) {
-            Assertions.fail("The band1 album '" + albumTitle + "' isn't expected.");
-        }
-    }
-
-    /**
-     * Check the album name for the band 2.
-     *
-     * @param albumTitle The title of the extracted album.
-     */
-    private static void checkAlbumNameBand2(String albumTitle) {
-        if (!albumTitle.equals(ALBUM_NAME + "3") && !albumTitle.equals(ALBUM_NAME + "4")) {
-            Assertions.fail("The band2 album '" + albumTitle + "' isn't expected.");
-        }
-    }
 
     /**
      * Check the information extracted from the first track of the album 1 of the band 1.

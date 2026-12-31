@@ -41,6 +41,26 @@ public class TrackIntegrationDAO {
                                                  file_size    = excluded.file_size
             """;
 
+    private static final String SQL_TRACK_INDEX = "SELECT location, track_id, file_modified_ns, file_size FROM track";
+    private static final String SQL_DELETE_PLAYLIST_TRACKS = """
+            DELETE FROM playlist_track WHERE track_id = ANY (?) RETURNING playlist_id
+            """;
+    private static final String SQL_RENUMBER_PLAYLISTS = """
+            UPDATE playlist_track pt SET rank = ordered.position
+            FROM (SELECT playlist_track_id, row_number() OVER (
+                      PARTITION BY playlist_id ORDER BY rank, playlist_track_id) AS position
+                  FROM playlist_track WHERE playlist_id = ANY (?)) ordered
+            WHERE pt.playlist_track_id = ordered.playlist_track_id AND pt.rank <> ordered.position
+            """;
+    private static final String SQL_DELETE_MOODBAR_ERRORS = "DELETE FROM moodbar_error WHERE track_id = ANY (?)";
+    private static final String SQL_DELETE_TRACKS = "DELETE FROM track WHERE track_id = ANY (?) RETURNING album_id";
+    private static final String SQL_REFRESH_ALBUM_DURATIONS = """
+            UPDATE album a SET duration = totals.duration
+            FROM (SELECT album_id, sum(duration) AS duration
+                  FROM track WHERE album_id = ANY (?) GROUP BY album_id) totals
+            WHERE a.album_id = totals.album_id
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public TrackIntegrationDAO(JdbcTemplate jdbcTemplate) {
@@ -57,7 +77,7 @@ public class TrackIntegrationDAO {
     public Map<String, IndexedTrack> loadTrackIndex() {
         Map<String, IndexedTrack> index = new HashMap<>();
         jdbcTemplate.query(connection -> {
-            PreparedStatement statement = connection.prepareStatement("SELECT location, track_id, file_modified_ns, file_size FROM track");
+            PreparedStatement statement = connection.prepareStatement(SQL_TRACK_INDEX);
             // Fetch rows in batches while building the index directly from the result set.
             statement.setFetchSize(LibraryConstant.SCAN_BUFFER_SIZE);
             return statement;
@@ -73,81 +93,28 @@ public class TrackIntegrationDAO {
 
     /**
      * Removes confirmed missing tracks, including every occurrence in every playlist.
-     * Recalculates the affected album totals even when no file required tag extraction.
+     * Recalculates the affected album durations even when no file required tag extraction.
      *
      * @param ids catalogue IDs whose absence was verified after the directory walk
      */
     public void removeMissingTracks(List<Long> ids) {
         // Use an array to avoid exceeding PostgreSQL's parameter limit for large deletions.
         Long[] removed = ids.toArray(Long[]::new);
-        List<Long> playlists = jdbcTemplate.queryForList("""
-                DELETE FROM playlist_track WHERE track_id = ANY (?) RETURNING playlist_id
-                """, Long.class, (Object) removed);
-        // Close gaps only in affected playlists. Keep surviving entries in their original order.
+        List<Long> playlists = jdbcTemplate.queryForList(SQL_DELETE_PLAYLIST_TRACKS, Long.class, (Object) removed);
         if (!playlists.isEmpty()) {
-            jdbcTemplate.update("""
-                    UPDATE playlist_track pt SET rank = ordered.position
-                    FROM (SELECT playlist_track_id, row_number() OVER (
-                              PARTITION BY playlist_id ORDER BY rank, playlist_track_id) AS position
-                          FROM playlist_track WHERE playlist_id = ANY (?)) ordered
-                    WHERE pt.playlist_track_id = ordered.playlist_track_id AND pt.rank <> ordered.position
-                    """, (Object) playlists.toArray(Long[]::new));
+            jdbcTemplate.update(SQL_RENUMBER_PLAYLISTS, (Object) playlists.toArray(Long[]::new));
         }
-        // Clear foreign key references before deleting the tracks and collecting their album IDs.
-        jdbcTemplate.update("DELETE FROM moodbar_error WHERE track_id = ANY (?)", (Object) removed);
+        jdbcTemplate.update(SQL_DELETE_MOODBAR_ERRORS, (Object) removed);
         deleteTracksAssociation(ids);
-        List<Long> albums = jdbcTemplate.queryForList("""
-                DELETE FROM track WHERE track_id = ANY (?) RETURNING album_id
-                """, Long.class, (Object) removed);
-        refreshAlbumTotals(albums);
-        removeEmptyAlbums(albums);
+        List<Long> albums = jdbcTemplate.queryForList(SQL_DELETE_TRACKS, Long.class, (Object) removed);
+        refreshAlbumDurations(albums);
     }
 
     /**
-     * Removes empty albums unless they still have a biography or recording location.
-     * Artists retain their credits when their last release disappears.
-     *
-     * @param albums IDs of albums that lost at least one track
+     * Aggregate all tracks for the affected albums together, including unchanged files.
      */
-    private void removeEmptyAlbums(List<Long> albums) {
-        // Preserve albums with independently maintained metadata.
-        List<Long> empty = jdbcTemplate.queryForList("""
-                SELECT album_id FROM album a WHERE album_id = ANY (?)
-                AND NOT EXISTS (SELECT FROM track WHERE album_id = a.album_id)
-                AND NOT EXISTS (SELECT FROM album_bio WHERE album_id = a.album_id)
-                AND NOT EXISTS (SELECT FROM album_recording_location WHERE album_id = a.album_id)
-                """, Long.class, (Object) albums.stream().distinct().toArray(Long[]::new));
-        if (empty.isEmpty()) {
-            return;
-        }
-        Long[] ids = empty.toArray(Long[]::new);
-        jdbcTemplate.update("DELETE FROM thumbnail_error WHERE album_id = ANY (?)", (Object) ids);
-        List<Long> artists = jdbcTemplate.queryForList("DELETE FROM album WHERE album_id = ANY (?) RETURNING artist_id",
-                Long.class, (Object) ids);
-        // Keep credits and biographies, but stop listing the artist as a release artist.
-        jdbcTemplate.update("""
-                UPDATE artist a SET location = NULL WHERE artist_id = ANY (?)
-                AND NOT EXISTS (SELECT FROM album WHERE artist_id = a.artist_id)
-                """, (Object) artists.toArray(Long[]::new));
-    }
-
-    /**
-     * Recalculates duration from all tracks in each affected album, including unchanged
-     * tracks omitted from the extraction batch. Explicit track and disc totals from tags
-     * take precedence over counts derived from the files currently available.
-     *
-     * @param albums album IDs returned by the track merge or deletion
-     */
-    private void refreshAlbumTotals(List<Long> albums) {
-        jdbcTemplate.update("""
-                UPDATE album a SET (duration, total_track, disk_total) = (
-                    SELECT COALESCE(sum(t.duration), 0),
-                           CASE WHEN a.count_tracks THEN count(*) ELSE a.total_track END,
-                           CASE WHEN a.count_discs THEN count(DISTINCT t.disc_number) ELSE a.disk_total END
-                    FROM track t WHERE t.album_id = a.album_id
-                )
-                WHERE a.album_id = ANY (?)
-                """, (Object) albums.stream().distinct().toArray(Long[]::new));
+    private void refreshAlbumDurations(List<Long> albums) {
+        jdbcTemplate.update(SQL_REFRESH_ALBUM_DURATIONS, (Object) albums.stream().distinct().toArray(Long[]::new));
     }
 
     /**
@@ -176,7 +143,7 @@ public class TrackIntegrationDAO {
     public void mergeTracks(List<TrackIntegrationDto> tracks) {
         // Store the file attributes together with the tags so a failed import stays eligible for retry.
         jdbcTemplate.batchUpdate(SQL_TRACK_MERGE, new TrackIntegrationUpsertSetter(tracks));
-        refreshAlbumTotals(tracks.stream().map(TrackIntegrationDto::getAlbumId).toList());
+        refreshAlbumDurations(tracks.stream().map(TrackIntegrationDto::getAlbumId).toList());
     }
 
     /**

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 
 /**
- * Coordinates the asynchronous scan shared by the scan and rescan endpoints.
+ * Coordinates the asynchronous library scan.
  * The first run imports the library. Later runs reuse the same process to update it.
  */
 @Slf4j
@@ -23,6 +23,7 @@ import java.io.IOException;
 public class LibraryScanService {
 
     private final LibraryScanManager libraryScanManager;
+    private final LibrarySynchronizationService synchronizationService;
     private final ThumbnailManager thumbnailManager;
     private final LibraryScanStatusManager libraryScanStatusManager;
 
@@ -36,14 +37,14 @@ public class LibraryScanService {
     @Async
     public void scanLibrary() {
         // Start outside the try block so a rejected request cannot end another scan in finally.
-        libraryScanStatusManager.startScan(true);
+        libraryScanStatusManager.startScan();
         ScanStepEnum outcome = ScanStepEnum.FAILED;
         try {
             // A failed directory walk must never supply a partial list of tracks for deletion.
             libraryScanStatusManager.setCurrentStep(ScanStepEnum.ENUMERATING_FILES);
             LibraryScanResultDto inventory = libraryScanManager.scanLibraryFolder();
             // The thumbnail workers use other connections and must see committed tracks.
-            if (libraryScanManager.synchronizeLibrary(inventory)) {
+            if (synchronizationService.synchronizeLibrary(inventory)) {
                 thumbnailManager.launchThumbnailGenerationDuringScan();
             }
             outcome = ScanStepEnum.DONE;

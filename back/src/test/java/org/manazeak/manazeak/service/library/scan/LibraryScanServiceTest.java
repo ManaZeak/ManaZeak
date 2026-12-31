@@ -4,8 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.manazeak.manazeak.AbstractManaZeakTest;
+import org.manazeak.manazeak.constant.cache.CacheEnum;
 import org.manazeak.manazeak.constant.library.LibraryConstant;
 import org.manazeak.manazeak.constant.library.ScanStepEnum;
+import org.manazeak.manazeak.entity.dto.library.artist.ArtistMinimalInfoDto;
 import org.manazeak.manazeak.entity.dto.library.scan.LibraryScanResultDto;
 import org.manazeak.manazeak.exception.MzkRuntimeException;
 import org.manazeak.manazeak.manager.library.AudioFileVisitor;
@@ -14,7 +16,9 @@ import org.manazeak.manazeak.manager.library.status.LibraryScanStatusManager;
 import org.manazeak.manazeak.manager.library.thumbnail.ThumbnailManager;
 import org.manazeak.manazeak.service.library.LibraryScanService;
 import org.manazeak.manazeak.service.library.LibraryScanStatusService;
+import org.manazeak.manazeak.service.library.LibrarySynchronizationService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.TestTransaction;
 
@@ -33,6 +37,7 @@ import static org.mockito.Mockito.*;
  */
 class LibraryScanServiceTest extends AbstractManaZeakTest {
 
+    @Autowired private LibrarySynchronizationService synchronizationService;
     @Autowired private LibraryScanManager manager;
     @Autowired private LibraryScanStatusManager status;
     @Autowired private JdbcTemplate jdbc;
@@ -50,7 +55,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         LibraryConstant.LIBRARY_PATH = root;
         thumbnails = mock(ThumbnailManager.class);
         // Run the async entry point on the test thread, inside the rollback-only test transaction.
-        service = new LibraryScanService(manager, thumbnails, status);
+        service = new LibraryScanService(manager, synchronizationService, thumbnails, status);
     }
 
     /**
@@ -119,7 +124,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     }
 
     @Test
-    void inventoryIncludesEveryAlbumAndSkipsSyncthing() throws IOException {
+    void inventoryIncludesEveryAlbumAndSkipsStFolder() throws IOException {
         LibraryConstant.LIBRARY_PATH = fixtures;
         // Check every artist, album and track count independently of directory traversal order.
         LibraryScanResultDto inventory = manager.scanLibraryFolder();
@@ -136,14 +141,95 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
     }
 
     @Test
-    void firstScanImportsAllFixtureTracksAndTheSecondReadsNone() {
+    void onlyTracksWithTagTotalsAreImportedAndRejectedFilesAreRetried() {
         LibraryConstant.LIBRARY_PATH = fixtures;
         scan(8);
-        assertEquals(8, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
-        // Albums 1 and 3 supply track totals in their tags. Albums 2 and 4 rely on the files present.
-        assertEquals(List.of(5, 2, 3, 2), jdbc.queryForList("SELECT total_track FROM album ORDER BY title", Integer.class));
-        assertEquals(1, jdbc.queryForObject("SELECT disk_total FROM album WHERE title = 'Album 4'", Integer.class));
+        // Albums 2 and 4 have no track total tags.
+        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+        assertEquals(List.of(5, 3), jdbc.queryForList("SELECT total_track FROM album ORDER BY title", Integer.class));
+        assertEquals(List.of(2, 4), jdbc.queryForList("SELECT disk_total FROM album ORDER BY title", Integer.class));
+        scan(4);
+    }
+
+    @Test
+    void unchangedFilesStillAllowEmptyAlbumCleanupAndEvictOnlyOnChange() throws IOException {
+        copy("Artist/Album/1.mp3");
+        scan(1);
+        Cache artists = CacheEnum.getCache(CacheEnum.ALL_ARTISTS_VIEW, cacheManager);
+        artists.put("artists", new ArtistMinimalInfoDto("Artist", false));
         scan(0);
+        assertNotNull(artists.get("artists"));
+
+        jdbc.update("""
+                INSERT INTO album (album_id, title, total_track, release_year, release_date, duration, disk_total)
+                VALUES (-1, 'Empty', 0, 2020, CURRENT_DATE, 0, 0)
+                """);
+        scan(0);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM album WHERE album_id = -1", Integer.class));
+        assertNull(artists.get("artists"));
+    }
+
+    @Test
+    void cleanupRemovesUnusedEntriesEvenWhenOnlyDerivedReferencesRemain() throws IOException {
+        copy("Artist/Album/1.mp3");
+        scan(1);
+        jdbc.update("INSERT INTO artist (artist_id, name, is_label, last_modification_date) VALUES (-1, 'Unused', false, now())");
+        jdbc.update("INSERT INTO genre (genre_id, name) VALUES (-1, 'Unused')");
+        jdbc.update("INSERT INTO label (label_id, name, artist_released) VALUES (-1, 'Unused', false)");
+        jdbc.update("INSERT INTO recording_location (recording_location_id, label) VALUES (-1, 'Unused')");
+        jdbc.update("INSERT INTO random_release_artist VALUES (-1, -1, -1)");
+        jdbc.update("INSERT INTO random_genre VALUES (-1, -1, -1)");
+        jdbc.update("INSERT INTO random_label VALUES (-1, -1, -1)");
+        jdbc.update("""
+                INSERT INTO thumbnail_error (thumb_err_id, error, processed, artist_id, genre_id, label_id)
+                VALUES (-1, 'missing', false, -1, NULL, NULL), (-2, 'missing', false, NULL, -1, NULL),
+                       (-3, 'missing', false, NULL, NULL, -1)
+                """);
+
+        scan(0);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM artist WHERE artist_id = -1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM genre WHERE genre_id = -1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM label WHERE label_id = -1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM recording_location WHERE recording_location_id = -1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM thumbnail_error WHERE thumb_err_id < 0", Integer.class));
+        scan(0);
+        verify(thumbnails, times(2)).launchThumbnailGenerationDuringScan();
+    }
+
+    @Test
+    void cleanupPreservesEachCreditAndIndependentArtistLinks() throws IOException {
+        Path track = copy("Artist/Album/1.mp3");
+        scan(1);
+        jdbc.update("""
+                INSERT INTO artist (artist_id, name, is_label, last_modification_date, location)
+                SELECT -n, concat('Artist ', n), false, now(), concat('/old/', n) FROM generate_series(1, 11) n
+                """);
+        jdbc.update("INSERT INTO band_member VALUES (-1, -1, -2)");
+        jdbc.update("INSERT INTO bio (bio_id, text) VALUES (-1, 'notes')");
+        jdbc.update("UPDATE artist SET bio_id = -1 WHERE artist_id = -3");
+        jdbc.update("INSERT INTO label (label_id, name, artist_released) VALUES (-1, 'Independent', false)");
+        jdbc.update("UPDATE artist SET label_id = -1 WHERE artist_id = -4");
+        long trackId = id(track);
+        jdbc.update("INSERT INTO track_band_artist VALUES (?, -5)", trackId);
+        jdbc.update("INSERT INTO track_performer VALUES (?, -6)", trackId);
+        jdbc.update("INSERT INTO track_composer VALUES (?, -7)", trackId);
+        jdbc.update("INSERT INTO track_arranger VALUES (?, -8)", trackId);
+        jdbc.update("INSERT INTO track_engineer VALUES (?, -9)", trackId);
+        jdbc.update("INSERT INTO track_producer VALUES (?, -10)", trackId);
+        jdbc.update("INSERT INTO track_lyricist VALUES (?, -11)", trackId);
+        jdbc.update("INSERT INTO recording_location (recording_location_id, label) VALUES (-1, 'Studio')");
+        jdbc.update("INSERT INTO album_recording_location SELECT album_id, -1 FROM album");
+
+        scan(0);
+        assertEquals(11, jdbc.queryForObject("SELECT count(*) FROM artist WHERE artist_id < 0 AND location IS NULL", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM recording_location WHERE recording_location_id = -1", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM label WHERE label_id = -1", Integer.class));
+
+        // Reimporting the original tags removes the seven temporary credits.
+        Files.setLastModifiedTime(track, FileTime.fromMillis(Files.getLastModifiedTime(track).toMillis() + 5000));
+        scan(1);
+        assertEquals(List.of(-4L, -3L, -2L, -1L),
+                jdbc.queryForList("SELECT artist_id FROM artist WHERE artist_id < 0 ORDER BY artist_id", Long.class));
     }
 
     @Test
@@ -193,11 +279,16 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         playlist(1, removed, id(second), removed, id(first));
         playlist(2, id(first), removed);
         jdbc.update("INSERT INTO moodbar_error VALUES (1, 'test', ?)", removed);
+        jdbc.update("INSERT INTO bio (bio_id, text) VALUES (-1, 'album notes')");
+        jdbc.update("INSERT INTO recording_location (recording_location_id, label) VALUES (-1, 'studio')");
+        jdbc.update("INSERT INTO album_bio SELECT album_id, -1 FROM track WHERE track_id = ?", removed);
+        jdbc.update("INSERT INTO album_recording_location SELECT album_id, -1 FROM track WHERE track_id = ?", removed);
         Files.delete(gone);
         Files.delete(gone.getParent());
         Files.delete(gone.getParent().getParent());
         scan(0);
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM track", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM recording_location WHERE recording_location_id = -1", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM album", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM artist WHERE location IS NOT NULL", Integer.class));
         assertEquals(List.of(id(second), id(first)), contents(1));
@@ -225,7 +316,8 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         long oldId = id(track);
         playlist(1, oldId);
         Files.delete(track);
-        assertThrows(MzkRuntimeException.class, service::scanLibrary);
+        MzkRuntimeException error = assertThrows(MzkRuntimeException.class, service::scanLibrary);
+        assertTrue(error.getMessage().contains("database contains tracks but no audio files were found on disk"));
         cleanJpa();
         assertEquals(oldId, id(track));
         assertEquals(List.of(oldId), contents(1));
@@ -266,6 +358,8 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
         jdbc.update("UPDATE track SET duration = 64 WHERE track_id = ?", id(kept));
         Files.delete(gone);
         scan(0);
+        assertEquals(5, jdbc.queryForObject("SELECT total_track FROM album", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT disk_total FROM album", Integer.class));
         assertEquals(64.0, jdbc.queryForObject("SELECT duration FROM album", Double.class));
     }
 
@@ -326,8 +420,8 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
                 INSERT INTO track (track_id, title, disc_number, track_number, duration, location, is_mp3)
                 VALUES (-1, 'old', 1, 1, 30, ?, true)
                 """, back.toString());
-        status.startScan(true);
-        assertThrows(MzkRuntimeException.class, () -> manager.synchronizeLibrary(inventory));
+        status.startScan();
+        assertThrows(MzkRuntimeException.class, () -> synchronizationService.synchronizeLibrary(inventory));
         assertTrue(id(added) > 0);
         // End the outer test transaction and check that the batch did not commit independently.
         TestTransaction.end();
@@ -343,7 +437,7 @@ class LibraryScanServiceTest extends AbstractManaZeakTest {
 
     @Test
     void anotherScanCannotFinishTheActiveScan() {
-        status.startScan(true);
+        status.startScan();
         assertThrows(MzkRuntimeException.class, service::scanLibrary);
         assertThrows(MzkRuntimeException.class, status::checkNoActiveScan);
         status.endLibraryScan(ScanStepEnum.DONE);

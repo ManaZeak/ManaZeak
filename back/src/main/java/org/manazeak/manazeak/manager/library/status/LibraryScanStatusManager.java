@@ -30,17 +30,15 @@ public class LibraryScanStatusManager {
      * Registers an active scan. The unique database index also protects against
      * two requests passing the initial check at the same time.
      *
-     * @param isRescan whether the scan uses incremental updates
      * @throws MzkRuntimeException if the initial check finds an active scan
      */
-    public void startScan(boolean isRescan) {
+    public void startScan() {
         // Check if another library is in the process of integration.
         checkNoActiveScan();
         autonomousTransactionManager.runInTransaction(() -> {
             ScanStatus scanStatus = new ScanStatus();
             scanStatus.setStartTime(LocalDateTime.now());
             scanStatus.setIsActive(true);
-            scanStatus.setIsRescan(isRescan);
 
             // Inserting the scan status inside the database.
             scanStatusDAO.save(scanStatus);
@@ -100,7 +98,7 @@ public class LibraryScanStatusManager {
     public void checkNoActiveScan() {
         Optional<ScanStatus> scanStatus = scanStatusDAO.findScanStatusByIsActiveIsTrue();
         if (scanStatus.isPresent()) {
-            throw new MzkRuntimeException("Another scan is in progress. The scan/rescan you asked can't be processed.");
+            throw new MzkRuntimeException("Another library scan is already in progress.");
         }
     }
 

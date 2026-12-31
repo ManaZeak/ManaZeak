@@ -42,6 +42,11 @@ public abstract class TrackTagMapper {
         if (track.getDiscNumber() == null || track.getTrackNumber() == null) {
             throw new MzkTagException("Missing disc or track number", "error.tag.reading", fileInfo.location());
         }
+        Integer totalTracks = parseNumber(fileContainer.getTrackTotal());
+        Integer totalDiscs = parseNumber(fileContainer.getDiskTotal());
+        if (totalTracks == null || totalTracks < 1 || totalDiscs == null || totalDiscs < 1) {
+            throw new MzkTagException("Missing or invalid track or disc total", "error.tag.reading", fileInfo.location());
+        }
         // Reuse the album metadata when a previous track has already supplied it.
         if (album.getTitle() == null) {
             updateAlbum(fileContainer, album);
