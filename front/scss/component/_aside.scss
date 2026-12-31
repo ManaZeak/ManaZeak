@@ -8,30 +8,33 @@
   justify-content: space-between;
   width: 100%;
 
+  .item {
+    align-items: center;
+    display: flex;
+    height: var(--aside-size);
+    justify-content: center;
+    width: var(--aside-size);
+    position: relative;
+    user-select: none;
+    transition: background-color .2s;
+
+    &:active,
+    &:focus,
+    &:hover {
+      background-color: var(--color-primary-alpha-10);
+    }
+
+    img {
+      cursor: pointer;
+      max-height: 85%;
+      max-width: 85%;
+    }
+  }
+
   .item-group {
     display: flex;
 
     .item {
-      align-items: center;
-      display: flex;
-      height: var(--aside-size);
-      justify-content: center;
-      width: var(--aside-size);
-      position: relative;
-      transition: background-color .2s;
-
-      &:active,
-      &:focus,
-      &:hover {
-        background-color: var(--color-primary-alpha-10);
-      }
-
-      img {
-        cursor: pointer;
-        max-height: 85%;
-        max-width: 85%;
-      }
-
       form { /* Logout require a form */
         align-items: center;
         display: flex;
@@ -60,8 +63,10 @@
     }
 
     hr {
-      margin: var(--margin-tiny) auto;
-      width: 75%;
+      color: var(--color-txt-alpha-10);
+      margin: auto var(--margin-tiny);
+      height: 75%;
+      width: 1px;
     }
 
     /* This class is only for the mobile track preview, not the one in navbar */
@@ -84,5 +89,52 @@
         }
       }
     }
+
+    .playlist-navigator {
+      display: none;
+
+      &.disabled {
+        pointer-events: none;
+        filter: opacity(.3);
+      }
+    }
+  }
+
+  .playlist-wrapper {
+    height: var(--aside-size);
+    overflow: hidden;
+    position: relative;
+    width: 100%; /* To be computed in JS */
+
+    .playlist-container {
+      display: flex;
+      width: fit-content;
+
+      .playlist {
+        cursor: pointer;
+        height: var(--aside-size);
+        width: var(--aside-size);
+
+        div {
+          align-items: center;
+          border-radius: var(--border-radius);
+          display: flex;
+          height: 85%;
+          justify-content: center;
+          text-align: center;
+          width: 85%;
+
+          p {
+            margin: 0;
+          }
+
+          img {
+            height: 100%;
+            width: 100%;
+          }
+        }
+      }
+    }
+
   }
 }

@@ -1,0 +1,15 @@
+<div class="modal" xmlns:th="http://www.thymeleaf.org" th:object="${playlist}">
+  <div class="header">
+    <p th:text="#{modal.newplaylist.title}"></p>
+    <span class="close" id="modal-close">&#10006;</span>
+  </div>
+  <div class="container">
+    <!--/*@thymesVar id="playlist" type="org.manazeak.manazeak.entity.dto.playlist.PlaylistCreationDto"*/-->
+    <form method="POST" th:object="${playlist}" id="new-playlist-form">
+      <div th:replace="~{/include/playlist/playlistForm.html :: playlistForm (${playlist})}"></div>
+    </form>
+  </div>
+  <div class="footer">
+    <label class="submit" for="submit-form" id="submit-new-playlist" th:text="#{modal.newplaylist.submit}"></label>
+  </div>
+</div>

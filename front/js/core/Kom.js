@@ -455,6 +455,7 @@ class Kom {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', url);
       xhr.setRequestHeader('X-XSRF-TOKEN', this._csrfToken);
+      xhr.setRequestHeader('Authorization', `Bearer ${this._jwtToken}`);
       // Register the state change event
       xhr.onreadystatechange = response => {
         if (response.target.readyState === 4) { // Ready state changed has reach the response state
@@ -476,6 +477,26 @@ class Kom {
       // Create form data and send it through the XHR
       const formData = new FormData(form);
       xhr.send(formData);
+    });
+  }
+
+
+  // ======================================================================== //
+  // ---------------------- HTTP DELETE calls methods ----------------------- //
+  // ======================================================================== //
+
+
+  delete(url, resolution = this._resolveAsJSON.bind(this)) {
+    return new Promise((resolve, reject) => {
+      const options = {
+        method: 'DELETE',
+        headers: new Headers(this._headers) // Content type to JSON
+      };
+
+      fetch(url, options)
+        .then(resolution)
+        .then(resolve)
+        .catch(reject);
     });
   }
 
@@ -523,6 +544,11 @@ class Kom {
 
 
   get jwt() {
+    return this._jwtToken;
+  }
+
+
+  get csrf() {
     return this._jwtToken;
   }
 
