@@ -30,11 +30,6 @@
 						<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI000010_8D95_485d_A4A3_4B7872DE5F37" value="1"/>
 						<type xmi:idref="EAJava_DoInt"/>
 					</ownedAttribute>
-					<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_F1EE7B0F_A606_4225_AF54_85BB3186CA00" name="is_rescan" visibility="private" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="true" isDerivedUnion="false">
-						<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI000011_A606_4225_AF54_85BB3186CA00" value="1"/>
-						<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI000012_A606_4225_AF54_85BB3186CA00" value="1"/>
-						<type xmi:idref="EAJava_DoOuiNon"/>
-					</ownedAttribute>
 					<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_dst97773E_97E3_46fa_9530_68D5A3D537DC" visibility="public" association="EAID_9497773E_97E3_46fa_9530_68D5A3D537DC" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="true" isDerivedUnion="false" aggregation="none">
 						<type xmi:idref="EAID_51E17A0C_72F5_4ea8_994E_38770ABC8990"/>
 						<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI000013__97E3_46fa_9530_68D5A3D537DC" value="0"/>
@@ -1554,21 +1549,6 @@
 						<containment containment="Not Specified" position="4"/>
 						<stereotype/>
 						<bounds lower="0" upper="1"/>
-						<options/>
-						<style/>
-						<styleex value="volatile=0;"/>
-						<tags/>
-						<xrefs/>
-					</attribute>
-					<attribute xmi:idref="EAID_F1EE7B0F_A606_4225_AF54_85BB3186CA00" name="is_rescan" scope="Private">
-						<initial/>
-						<documentation/>
-						<model ea_localid="992" ea_guid="{F1EE7B0F-A606-4225-AF54-85BB3186CA00}"/>
-						<properties type="DoOuiNon" collection="false" static="0" duplicates="0" changeability="changeable"/>
-						<coords ordered="0"/>
-						<containment containment="Not Specified" position="5"/>
-						<stereotype/>
-						<bounds lower="1" upper="1"/>
 						<options/>
 						<style/>
 						<styleex value="volatile=0;"/>

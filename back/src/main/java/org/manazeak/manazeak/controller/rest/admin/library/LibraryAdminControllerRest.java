@@ -27,12 +27,12 @@ public class LibraryAdminControllerRest {
     private final MoodbarGenerationService moodbarGenerationService;
 
     /**
-     * Starts the same incremental synchronization for both scan and rescan requests.
+     * Starts an incremental library scan.
      *
      * @return an acknowledgement that the asynchronous scan was requested
      */
     @Security(PrivilegeEnum.ADMV)
-    @GetMapping({"admin/library/scan/", "admin/library/rescan/"})
+    @GetMapping("admin/library/scan/")
     public KommunicatorDto launchLibraryScan() {
         // The menu reports progress and any failure after this request returns.
         libraryScanService.scanLibrary();
