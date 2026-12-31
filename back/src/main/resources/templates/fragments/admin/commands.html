@@ -1,5 +1,5 @@
 <!-- HTML fragment used in admin/users view -->
-<div class="commands-wrapper" xmlns:th="http://www.thymeleaf.org">
+<div class="commands-wrapper" th:attr="data-request-error=#{admin.cmd.request_error}" xmlns:th="http://www.thymeleaf.org">
   <h1 th:text="#{admin.cmd.page_title}"></h1>
   <div class="command">
     <label for="scan-library" th:text="#{admin.cmd.scan_label}"></label>
