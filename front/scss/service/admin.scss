@@ -64,6 +64,8 @@
         display: grid;
         grid-template-columns: repeat(auto-fill, 50rem);
         height: calc(100% - 14rem);
+        min-height: 0;
+        overflow-y: auto;
         width: 100%;
 
         .user-container {
